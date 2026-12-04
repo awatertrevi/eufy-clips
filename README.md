@@ -90,9 +90,31 @@ The index syncs today/yesterday every few minutes and back-fills five older days
 
 After each sync, clips and thumbnails of the last `EUFY_CLIPS_PREFETCH_DAYS` days are downloaded in the background,
 newest first. Prefetching only starts P2P work when the queue is empty, so a clip you click waits for at most the
-one download already running. It stops when the cache is at 90 % of its budget instead of evicting clips it just
-fetched; a clip that fails twice is skipped until the service restarts. Expect roughly 2 MB and 10–20 s of HomeBase
+one download already running. Once the cache is at 90 % of its budget, a newer clip still comes in and pushes out
+the oldest recording; the pass stops at the first event older than everything cached, so it never churns. A clip
+that fails twice is skipped until the service restarts. Expect roughly 2 MB and 10–20 s of HomeBase
 time per clip. Recordings stay on the HomeBase, so prefetching does not wake the cameras.
+
+### Keeping as much as the disk holds
+
+Clips and the wired archive each have an optional limit of their own, but the disk is the one that always applies.
+Every five minutes the service checks the free space of the disk(s) under `cache/` and the archive; below
+`EUFY_CLIPS_MIN_FREE_MB` it deletes the oldest footage first, clip or segment, by when it was recorded (not when it
+was last played). A file written in the last ten minutes is never the one that goes: that is a segment still being
+recorded or a clip someone may be watching. Thumbnails are small and stay.
+
+To keep the longest history the disk allows, turn the own limits off and let free space decide:
+
+```
+EUFY_CLIPS_CACHE_MB=0
+EUFY_CLIPS_WIRED_MAX_GB=0
+EUFY_CLIPS_WIRED_DAYS=365      # still the upper bound for the archive; 0 would switch recording off
+EUFY_CLIPS_MIN_FREE_MB=10240
+EUFY_CLIPS_PREFETCH_DAYS=30    # optional: also build a history of the HomeBase cameras, not only of what was played
+```
+
+The UI's status line shows how far back stored video goes ("video since …"; hover for the details), and
+`/api/status` has the same under `storage`.
 
 ## Install
 
@@ -128,12 +150,12 @@ shows a field to enter it. The session is kept in the data directory, so restart
 | `EUFY_CLIPS_DATA` | `./data` | event index, Eufy session and clip cache |
 | `EUFY_CLIPS_SYNC_MINUTES` | `5` | |
 | `EUFY_CLIPS_BACKFILL_DAYS` | `30` | |
-| `EUFY_CLIPS_CACHE_MB` | `1024` | clip cache budget (least recently used clips are removed) |
-| `EUFY_CLIPS_MIN_FREE_MB` | `1024` | the cache budget shrinks so the disk keeps at least this much free |
+| `EUFY_CLIPS_CACHE_MB` | `1024` | clip cache budget (the oldest recordings are removed first); `0` = no own limit, only free space |
+| `EUFY_CLIPS_MIN_FREE_MB` | `1024` | the disk keeps at least this much free: below it the oldest clips and segments are deleted |
 | `EUFY_CLIPS_PREFETCH_DAYS` | `7` | prefetch clips and thumbnails of the last N days after each sync; `0` = on demand only |
 | `EUFY_CLIPS_WIRED_DIR` | `<data>/segments` | RTSP archive of the wired cameras; put it on a disk with room |
 | `EUFY_CLIPS_WIRED_DAYS` | `7` | how long that archive is kept; `0` disables recording wired cameras |
-| `EUFY_CLIPS_WIRED_MAX_GB` | `200` | size ceiling for the archive; the oldest segments go first |
+| `EUFY_CLIPS_WIRED_MAX_GB` | `200` | size ceiling for the archive; the oldest segments go first; `0` = no own limit, only free space |
 | `EUFY_CLIPS_NAMES` | – | rename cameras: `SERIAL=Name,SERIAL=Name`. Two cameras given the same name are shown as one, with their events in a single timeline — useful for two angles on the same room |
 
 ## Home Assistant
@@ -164,7 +186,7 @@ All endpoints except `/healthz` need `?token=` (or the cookie set from it).
 | Path | |
 | --- | --- |
 | `GET /` | UI |
-| `GET /api/status` | session state (`connected`, `needs-2fa`, …), last sync, event counts |
+| `GET /api/status` | session state (`connected`, `needs-2fa`, …), last sync, event counts, per store (`clips`, `recordings`) the files, bytes, oldest recording and free disk space |
 | `POST /api/2fa` `{code}` / `POST /api/captcha` `{answer}` | finish an Eufy login |
 | `GET /api/cameras?station=` | cameras on the configured HomeBases |
 | `GET /api/events?station=&device=&from=&to=&before=&limit=` | newest-first event list; `from`/`to` are inclusive, in the cameras' local time (`2026-12-03T19:30`, or a bare date for the whole day) |

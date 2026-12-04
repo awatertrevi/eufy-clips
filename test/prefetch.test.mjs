@@ -10,8 +10,11 @@ const ago = minutes => {
 const event = (id, minutesAgo) => ({ id, start: ago(minutesAgo + 1), end: ago(minutesAgo) });
 const log = { info() {}, warn() {} };
 
-function setup(events, { budget = 1e9, clipSize = 1, fail = new Set(), unplayable = new Set() } = {}) {
-  const clips = new Set();
+const recorded = stamp => Date.parse(stamp.replace(" ", "T"));
+
+function setup(events, { budget = 1e9, clipSize = 1, fail = new Set(), unplayable = new Set(), cached = [] } = {}) {
+  const clips = new Set(cached.map(e => e.id));
+  const all = [...events, ...cached];
   const thumbs = new Set();
   const order = [];
   const store = { list: () => [...events].sort((a, b) => (a.start < b.start ? 1 : -1)) };
@@ -21,12 +24,18 @@ function setup(events, { budget = 1e9, clipSize = 1, fail = new Set(), unplayabl
     hasThumbnail: e => thumbs.has(e.id),
     size: () => clips.size * clipSize,
     budget: () => budget,
+    oldest: () => (clips.size ? Math.min(...[...clips].map(id => recorded(all.find(e => e.id === id).start))) : null),
     async thumbnail(e, { background }) { assert.equal(background, true); thumbs.add(e.id); },
     async clip(e, { background }) {
       assert.equal(background, true);
       if (fail.has(e.id)) throw new Error("download failed");
       order.push(e.id);
       clips.add(e.id);
+      // What the real cache does after a download: drop the oldest recording while over budget.
+      while (clips.size * clipSize > budget) {
+        const oldest = [...clips].sort((a, b) => recorded(all.find(x => x.id === a).start) - recorded(all.find(x => x.id === b).start))[0];
+        clips.delete(oldest);
+      }
     },
   };
   const client = { state: "connected", idle: true };
@@ -46,10 +55,18 @@ test("prefetches settled events of the window, newest first", async () => {
   assert.deepEqual([...thumbs].sort(), [1, 2]);
 });
 
-test("stops at 90 % of the budget instead of evicting", async () => {
+test("stops once the cache is full and the next event is older than everything cached", async () => {
   const { prefetch, order } = setup([event(1, 30), event(2, 20), event(3, 10)], { budget: 2, clipSize: 1 });
   await prefetch.kick();
   assert.deepEqual(order, [3, 2]);
+});
+
+test("a full cache of older clips makes room for newer events, oldest out first", async () => {
+  const old = [event(11, 3 * 24 * 60), event(12, 2 * 24 * 60)];
+  const { prefetch, order, clips } = setup([event(1, 30), event(2, 20)], { budget: 2, clipSize: 1, cached: old });
+  await prefetch.kick();
+  assert.deepEqual(order, [2, 1]);
+  assert.deepEqual([...clips].sort(), [1, 2]);
 });
 
 test("gives up on a clip after two failed attempts", async () => {
