@@ -29,7 +29,7 @@ export function startHttp({ client, store, cache, sync, wired, retention, config
       }
 
       if (url.pathname === "/api/status") {
-        return send(res, 200, { eufy: client.state, captcha: client.state === "needs-captcha" ? client.captcha?.image : undefined, sync: sync.last, events: store.countsByDevice(stations), wired: wired?.status(), storage: retention?.status() });
+        return send(res, 200, { eufy: client.state, captcha: client.state === "needs-captcha" ? client.captcha?.image : undefined, sync: sync.last, events: store.countsByDevice(stations), detections: store.countsByDetection(stations), wired: wired?.status(), storage: retention?.status() });
       }
       if (url.pathname === "/api/2fa" && req.method === "POST") {
         const { code } = await body(req);
@@ -51,6 +51,8 @@ export function startHttp({ client, store, cache, sync, wired, retention, config
           stations,
           // One camera entry can cover several devices (same name = merged), comma separated.
           devices: url.searchParams.get("device")?.split(",").filter(Boolean) || undefined,
+          // person, pet, vehicle, …, or motion for events without an AI detection; comma separated = any of them.
+          detections: url.searchParams.get("detection")?.split(",").filter(Boolean) || undefined,
           before: url.searchParams.get("before") || undefined,
           // Wall-clock time of the cameras, like event.start; both ends inclusive.
           from: timeBound(url.searchParams.get("from")),
