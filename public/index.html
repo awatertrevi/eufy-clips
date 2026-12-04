@@ -18,11 +18,30 @@
   #filters { margin-top: 8px; }
   #periods .chip { font-size: 13px; padding: 3px 10px; }
   #periods .chip.on { background: var(--text); border-color: var(--text); color: var(--bg); }
-  #range { gap: 6px; color: var(--muted); }
-  #range input { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); color-scheme: light dark; }
-  #range input:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .chip:focus-visible, #picker button:focus-visible, #picker input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   #status { color: var(--muted); font-size: 12px; margin-left: auto; }
-  @media (max-width: 520px) { #range { width: 100%; } #range input { flex: 1; min-width: 0; } #status { margin-left: 0; width: 100%; } }
+  #filters { position: relative; }
+  #picker { position: absolute; top: calc(100% + 8px); left: 0; z-index: 5; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); max-width: 100%; }
+  #picker .nav { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  #picker .nav button { border: 0; background: none; color: var(--text); font: inherit; font-size: 18px; line-height: 1; width: 30px; height: 30px; border-radius: 15px; cursor: pointer; }
+  #picker .nav button:hover:not(:disabled) { background: var(--line); }
+  #picker .nav button:disabled { opacity: .3; cursor: default; }
+  .months { display: flex; gap: 24px; margin-top: -30px; }
+  .month h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; text-align: center; line-height: 30px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 34px); row-gap: 2px; }
+  .cal span { font-size: 11px; color: var(--muted); text-align: center; padding-bottom: 4px; }
+  .day { border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; height: 32px; padding: 0; cursor: pointer; border-radius: 16px; font-variant-numeric: tabular-nums; }
+  .day:hover:not(:disabled) { background: var(--line); }
+  .day:disabled { color: var(--muted); opacity: .4; cursor: default; }
+  .day.today { font-weight: 700; }
+  .day.in { background: color-mix(in srgb, var(--accent) 20%, transparent); border-radius: 0; }
+  .day.edge, .day.edge:hover { background: var(--accent); color: #fff; }
+  #picker footer { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  #picker footer input { font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); color-scheme: light dark; }
+  #picker footer .chip { margin-left: auto; font-size: 13px; padding: 3px 12px; }
+  #hint { flex-basis: 100%; }
+  @media (max-width: 640px) { .month:first-child { display: none; } .months { justify-content: center; } #picker { right: 0; } .cal { grid-template-columns: repeat(7, minmax(34px, 1fr)); } .month { flex: 1; } }
+  @media (max-width: 520px) { #status { margin-left: 0; width: 100%; } }
   .empty { text-align: center; color: var(--muted); padding: 64px 16px; }
   .empty strong { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
   .empty .chip { margin-top: 14px; }
@@ -52,11 +71,17 @@
   <div class="row" id="cameras"></div>
   <div class="row" id="filters">
     <div class="row" id="periods"></div>
-    <form class="row" id="range" hidden>
-      <input type="datetime-local" id="from" aria-label="From">
-      <span>–</span>
-      <input type="datetime-local" id="to" aria-label="To">
-    </form>
+    <input type="hidden" id="from"><input type="hidden" id="to">
+    <div id="picker" hidden>
+      <div class="nav"><button type="button" id="prev" aria-label="Previous month">‹</button><button type="button" id="next" aria-label="Next month">›</button></div>
+      <div class="months" id="months"></div>
+      <footer>
+        <span id="hint"></span>
+        <label>From <input type="time" id="fromTime" value="00:00"></label>
+        <label>to <input type="time" id="toTime" value="23:59"></label>
+        <button type="button" class="chip" id="done">Done</button>
+      </footer>
+    </div>
     <div id="status">Loading…</div>
   </div>
   <form class="row" id="auth">
@@ -201,36 +226,145 @@ $("close").onclick = () => $("player").close();
 $("player").onclose = () => { const v = $("player").querySelector("video"); v.pause(); v.removeAttribute("src"); v.load(); };
 $("more").onclick = () => load(false);
 
-// Period: quick choices fill the same from/to bounds that "Custom" lets you type. The bounds are the
-// cameras' wall-clock time. ?from=…&to=… in the address preselects a custom range (a link from Home Assistant).
+// Period: quick choices and the range picker fill the same from/to bounds ("YYYY-MM-DDTHH:MM", the
+// cameras' wall-clock time). ?from=…&to=… in the address preselects a range (a link from Home Assistant).
 const PERIODS = [["all", "All time"], ["today", "Today"], ["yesterday", "Yesterday"], ["week", "Last 7 days"], ["custom", "Custom"]];
 const pad = n => String(n).padStart(2, "0");
-const day = offset => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const day = offset => { const d = new Date(); d.setDate(d.getDate() + offset); return iso(d); };
 let period = "all";
+
+/** "4 Dec", with the year when it is not this year and the time when it is not the default for that end. */
+function boundLabel(value, defaultTime) {
+  const d = new Date(`${value.slice(0, 10)}T12:00`);
+  const date = d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+  return value.slice(11, 16) === defaultTime ? date : `${date} ${value.slice(11, 16)}`;
+}
+function rangeLabel() {
+  const from = $("from").value, to = $("to").value;
+  if (!from && !to) return "Custom";
+  if (!to) return `From ${boundLabel(from, "00:00")}`;
+  if (!from) return `Until ${boundLabel(to, "23:59")}`;
+  const a = boundLabel(from, "00:00"), b = boundLabel(to, "23:59");
+  return a === b ? a : `${a} – ${b}`;
+}
 
 function renderPeriods() {
   $("periods").replaceChildren(...PERIODS.map(([key, label]) => {
     const b = document.createElement("button");
     b.className = "chip" + (key === period ? " on" : "");
-    b.textContent = label;
-    b.onclick = () => setPeriod(key);
+    b.dataset.period = key;
+    b.textContent = key === "custom" && period === "custom" ? rangeLabel() : label;
+    b.onclick = () => key === "custom" && period === "custom" ? ($("picker").hidden ? openPicker() : closePicker()) : setPeriod(key);
     return b;
   }));
-  $("range").hidden = period !== "custom";
 }
 
 function setPeriod(next) {
   period = next;
   if (next === "custom") {
-    // Start from the bounds of the previous choice, or today when there were none.
-    if (!$("from").value && !$("to").value) $("from").value = `${day(0)}T00:00`;
-  } else {
-    $("from").value = next === "all" ? "" : `${day(next === "today" ? 0 : next === "yesterday" ? -1 : -6)}T00:00`;
-    $("to").value = next === "yesterday" ? `${day(-1)}T23:59` : "";
+    // Keeps the bounds of the previous choice until a range is picked, so the list does not change yet.
+    renderPeriods();
+    return openPicker();
   }
+  closePicker();
+  $("from").value = next === "all" ? "" : `${day(next === "today" ? 0 : next === "yesterday" ? -1 : -6)}T00:00`;
+  $("to").value = next === "yesterday" ? `${day(-1)}T23:59` : "";
   renderPeriods();
   load(true);
 }
+
+// Range picker: one calendar, first click is the start and second click the end (in either order).
+let pick = { start: null, end: null, hover: null };
+let view = new Date();
+
+function openPicker() {
+  const from = $("from").value, to = $("to").value;
+  pick = { start: from ? from.slice(0, 10) : null, end: to ? to.slice(0, 10) : from ? day(0) : null, hover: null };
+  $("fromTime").value = from ? from.slice(11, 16) : "00:00";
+  $("toTime").value = to ? to.slice(11, 16) : "23:59";
+  const anchor = new Date(`${pick.end ?? day(0)}T12:00`);
+  view = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  $("picker").hidden = false;
+  renderPicker();
+}
+const closePicker = () => { $("picker").hidden = true; };
+
+function renderMonth(first) {
+  const box = document.createElement("div");
+  box.className = "month";
+  const title = document.createElement("h3");
+  title.textContent = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const cal = document.createElement("div");
+  cal.className = "cal";
+  // 1 January 2024 was a Monday: weeks start on Monday.
+  for (let i = 0; i < 7; i++) {
+    const name = document.createElement("span");
+    name.textContent = new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: "short" }).slice(0, 2);
+    cal.append(name);
+  }
+  for (let i = (first.getDay() + 6) % 7; i > 0; i--) cal.append(document.createElement("i"));
+  const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  for (let n = 1; n <= count; n++) {
+    const date = iso(new Date(first.getFullYear(), first.getMonth(), n));
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "day";
+    b.dataset.date = date;
+    b.textContent = n;
+    b.disabled = date > day(0);
+    b.onclick = () => choose(date);
+    b.onmouseenter = () => { if (pick.start && !pick.end) { pick.hover = date; paint(); } };
+    cal.append(b);
+  }
+  box.append(title, cal);
+  return box;
+}
+
+function renderPicker() {
+  $("months").replaceChildren(renderMonth(new Date(view.getFullYear(), view.getMonth() - 1, 1)), renderMonth(view));
+  $("next").disabled = iso(new Date(view.getFullYear(), view.getMonth() + 1, 1)) > day(0);
+  paint();
+}
+
+function paint() {
+  const other = pick.end ?? pick.hover ?? pick.start;
+  const [lo, hi] = pick.start && other < pick.start ? [other, pick.start] : [pick.start, other];
+  for (const b of $("months").querySelectorAll(".day")) {
+    const d = b.dataset.date;
+    b.classList.toggle("edge", Boolean(lo) && (d === lo || d === hi));
+    b.classList.toggle("in", Boolean(lo) && d > lo && d < hi);
+    b.classList.toggle("today", d === day(0));
+  }
+  $("hint").textContent = !pick.start ? "Pick the first day" : !pick.end ? "Now pick the last day (the same day again for one day)" : "";
+  $("hint").hidden = !$("hint").textContent;
+}
+
+function choose(date) {
+  if (!pick.start || pick.end) {
+    pick = { start: date, end: null, hover: null };
+    return paint();
+  }
+  pick.end = date;
+  if (pick.end < pick.start) [pick.start, pick.end] = [pick.end, pick.start];
+  applyPick();
+}
+
+function applyPick() {
+  if (!pick.start || !pick.end) return;
+  $("from").value = `${pick.start}T${$("fromTime").value || "00:00"}`;
+  $("to").value = `${pick.end}T${$("toTime").value || "23:59"}`;
+  paint();
+  renderPeriods();
+  load(true);
+}
+
+$("prev").onclick = () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); renderPicker(); };
+$("next").onclick = () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderPicker(); };
+$("fromTime").onchange = $("toTime").onchange = applyPick;
+$("done").onclick = closePicker;
+document.addEventListener("pointerdown", e => { if (!$("picker").hidden && !e.target.closest('#picker, [data-period="custom"]')) closePicker(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("picker").hidden) closePicker(); });
 
 function renderEmpty() {
   const filtered = period !== "all" || device;
@@ -248,11 +382,10 @@ function renderEmpty() {
 }
 
 for (const id of ["from", "to"]) {
-  $(id).value = (new URLSearchParams(location.search).get(id) || "").slice(0, 16);
-  $(id).onchange = () => load(true);
+  const value = (new URLSearchParams(location.search).get(id) || "").slice(0, 16);
+  $(id).value = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T${id === "from" ? "00:00" : "23:59"}` : value;
 }
 if ($("from").value || $("to").value) period = "custom";
-$("range").onsubmit = e => e.preventDefault();
 renderPeriods();
 
 (async () => {
