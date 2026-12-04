@@ -10,6 +10,8 @@ app uses, downloads a clip when you press play, decrypts it and serves it as a n
 - Timeline of events per day with thumbnails and detection type (person, motion, …), filterable per camera,
   per period (one date menu: today, yesterday, last 7 or 30 days, or a range picked on the calendar with optional
   times) and per kind of detection (only the kinds your cameras actually report are offered)
+- **All cameras at one moment**: from a clip ("All cameras at this moment") or any time you pick, one view with
+  the cameras side by side on one clock, and per camera a lane showing where it has video or events
 - Clips of the last 7 days are prefetched in the background and play instantly; older clips are fetched on demand
   (typically 7–25 s the first time, instant from the cache afterwards)
 - Several HomeBases (also in different houses) in one service, with a per-HomeBase view
@@ -166,6 +168,28 @@ shows a field to enter it. The session is kept in the data directory, so restart
 | `EUFY_CLIPS_HA_TOKEN` | – | long-lived access token for that; both empty = no sensors |
 | `EUFY_CLIPS_NAMES` | – | rename cameras: `SERIAL=Name,SERIAL=Name`. Two cameras given the same name are shown as one, with their events in a single timeline — useful for two angles on the same room |
 
+## All cameras at one moment
+
+"What happened at 14:32 everywhere?" Open it from the player ("All cameras at this moment") or from the date
+menu ("All cameras at a moment"). The view shows ten minutes around that moment:
+
+- One camera large, the others as tiles beside it (below it on a phone). Click a tile, or a lane's name, to
+  make that camera the large one. One clock drives everything: play, pause (Space), ±5 s (←/→), ±30 s (Shift),
+  1×/2×/4×, or click and drag on the timeline. The window moves along as the clock reaches its edge.
+- Per camera a lane: green where a wired camera's archive has video (holes show as gaps), blue marks for the
+  events of HomeBase cameras. Where a camera has nothing, the picture or tile says so and offers a jump to the
+  next video or event.
+- Only the large camera plays video. The tiles show a still of the same moment, refreshed every few seconds:
+  several 1080p streams at once are too much for a Pi on wifi. A still is the keyframe at or just before that
+  moment (a second or two early); the keyframes of recent segments are kept in memory, so a tile costs a
+  fraction of a second after the first.
+- Wired cameras play their archive in ten-minute blocks on a fixed grid (`api/wired/:serial/block`), cut once
+  with `-c copy` and cached like clips (and removed oldest first like them). HomeBase cameras play the clip of
+  the event under the clock.
+
+The cameras' RTSP streams jump in time within a segment now and then ("timestamp discontinuity"), so seeking
+inside a segment by timestamp lands nowhere; stills are picked by keyframe position instead.
+
 ## Home Assistant
 
 Add a dashboard with a single **Webpage** card in a panel view:
@@ -215,6 +239,10 @@ All endpoints except `/healthz` need `?token=` (or the cookie set from it).
 | `POST /api/2fa` `{code}` / `POST /api/captcha` `{answer}` | finish an Eufy login |
 | `GET /api/cameras?station=` | cameras on the configured HomeBases |
 | `GET /api/events?station=&device=&detection=&from=&to=&before=&limit=` | newest-first event list; `detection=person,vehicle` keeps events with any of those (`motion` = no AI detection); `from`/`to` are inclusive, in the cameras' local time (`2026-12-03T19:30`, or a bare date for the whole day) |
+| `GET /api/moment?at=&span=` | every camera around `at` (epoch ms, ±`span`/2, default 10 min): wired cameras' archive as `ranges`, HomeBase cameras' `events` |
+| `GET /api/wired/:serial/block?at=` | the stretch of archive to play for `at` (`from`, `to`, `url`) |
+| `GET /api/wired/:serial/clip.mp4?from=&to=` | that stretch as MP4 (cached; Range supported) |
+| `GET /api/wired/:serial/frame.jpg?at=&w=` | a still of the archive at `at`, `w` pixels wide |
 | `GET /api/events/:id/thumb.jpg` / `clip.mp4` | fetched from the HomeBase on first request, then cached (Range supported); `?download=1` serves it as a file to save |
 | `POST /api/sync` | sync now |
 

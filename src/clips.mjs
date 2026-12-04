@@ -95,7 +95,9 @@ export class ClipCache {
       } catch {
         return [];
       }
-      const at = this.#startOf(f.replace(/\.v2\.mp4$/, "")) ?? stat.mtimeMs;
+      // A block cut for the moment view carries its start in the name: moment-<serial>-<from>-<to>.mp4.
+      const block = /^moment-[A-Za-z0-9]+-(\d+)-\d+\.mp4$/.exec(f);
+      const at = block ? Number(block[1]) : this.#startOf(f.replace(/\.v2\.mp4$/, "")) ?? stat.mtimeMs;
       return [{ file, size: stat.size, at, fresh: now - stat.mtimeMs < FRESH_MS }];
     });
   }
@@ -135,6 +137,17 @@ export class ClipCache {
       const { video, audio, fps, stats } = await this.#client.downloadClip(event, { background });
       await mux(video, audio, fps, file);
       this.#log.info(`clip ${event.id}: ${(fs.statSync(file).size / 1e6).toFixed(1)} MB in ${((Date.now() - started) / 1000).toFixed(1)} s ${JSON.stringify(stats)}`);
+      this.evict();
+      return file;
+    });
+  }
+
+  /** A stretch of a wired camera's archive as an MP4 (see WiredCameras.block), cut once and then cached. */
+  range(serial, from, to) {
+    const file = path.join(this.#dir, `moment-${serial}-${from}-${to}.mp4`);
+    if (fs.existsSync(file)) return Promise.resolve(file);
+    return this.#once(`range:${serial}:${from}:${to}`, async () => {
+      await this.#wired.cutRange(serial, from, to, file);
       this.evict();
       return file;
     });
