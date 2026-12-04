@@ -14,6 +14,9 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 16px; padding: 4px 12px; cursor: pointer; font: inherit; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #range { margin-top: 8px; }
+  #range label { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+  #range input { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); color-scheme: light dark; }
   #status { color: var(--muted); font-size: 12px; margin-top: 6px; }
   #auth { display: none; margin-top: 8px; gap: 8px; }
   #auth input { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); }
@@ -37,6 +40,11 @@
 <body>
 <header>
   <div class="row" id="cameras"></div>
+  <form class="row" id="range">
+    <label>From <input type="datetime-local" id="from"></label>
+    <label>To <input type="datetime-local" id="to"></label>
+    <button class="chip" type="button" id="clear" hidden>Clear</button>
+  </form>
   <div id="status">Loading…</div>
   <form class="row" id="auth">
     <span id="authLabel">Eufy verification code:</span>
@@ -116,6 +124,9 @@ async function load(reset) {
   const params = new URLSearchParams({ limit: "60" });
   if (device) params.set("device", device);
   if (oldest) params.set("before", oldest);
+  // Wall-clock time of the cameras, same as the times on the cards.
+  if ($("from").value) params.set("from", $("from").value);
+  if ($("to").value) params.set("to", $("to").value);
   const events = await api(`api/events?${params}`);
   const n = names();
   for (const e of events) {
@@ -141,6 +152,7 @@ async function load(reset) {
     card.onclick = () => play(e, n);
     grid.append(card);
   }
+  if (reset && !events.length) $("days").innerHTML = `<h2>${ranged() ? "No events in this period" : "No events"}</h2>`;
   if (events.length) oldest = events[events.length - 1].start;
   $("more").hidden = events.length < 60;
 }
@@ -163,6 +175,17 @@ function play(e, n) {
 $("close").onclick = () => $("player").close();
 $("player").onclose = () => { const v = $("player").querySelector("video"); v.pause(); v.removeAttribute("src"); v.load(); };
 $("more").onclick = () => load(false);
+
+// Date and time range: ?from=…&to=… in the address preselects it (handy for a link from Home Assistant).
+const ranged = () => Boolean($("from").value || $("to").value);
+const applyRange = () => { $("clear").hidden = !ranged(); load(true); };
+for (const id of ["from", "to"]) {
+  $(id).value = (new URLSearchParams(location.search).get(id) || "").slice(0, 16);
+  $(id).onchange = applyRange;
+}
+$("clear").hidden = !ranged();
+$("clear").onclick = () => { $("from").value = $("to").value = ""; applyRange(); };
+$("range").onsubmit = e => e.preventDefault();
 
 (async () => {
   try { await status(); } catch (error) { $("status").textContent = `Cannot reach Eufy Clips (${error.message})`; return; }
