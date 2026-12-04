@@ -14,10 +14,18 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 16px; padding: 4px 12px; cursor: pointer; font: inherit; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #range { margin-top: 8px; }
-  #range label { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
-  #range input { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); color-scheme: light dark; }
-  #status { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  [hidden] { display: none !important; }
+  #filters { margin-top: 8px; }
+  #periods .chip { font-size: 13px; padding: 3px 10px; }
+  #periods .chip.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+  #range { gap: 6px; color: var(--muted); }
+  #range input { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); color-scheme: light dark; }
+  #range input:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #status { color: var(--muted); font-size: 12px; margin-left: auto; }
+  @media (max-width: 520px) { #range { width: 100%; } #range input { flex: 1; min-width: 0; } #status { margin-left: 0; width: 100%; } }
+  .empty { text-align: center; color: var(--muted); padding: 64px 16px; }
+  .empty strong { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+  .empty .chip { margin-top: 14px; }
   #auth { display: none; margin-top: 8px; gap: 8px; }
   #auth input { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); }
   main { padding: 12px 16px 32px; }
@@ -40,12 +48,15 @@
 <body>
 <header>
   <div class="row" id="cameras"></div>
-  <form class="row" id="range">
-    <label>From <input type="datetime-local" id="from"></label>
-    <label>To <input type="datetime-local" id="to"></label>
-    <button class="chip" type="button" id="clear" hidden>Clear</button>
-  </form>
-  <div id="status">Loading…</div>
+  <div class="row" id="filters">
+    <div class="row" id="periods"></div>
+    <form class="row" id="range" hidden>
+      <input type="datetime-local" id="from" aria-label="From">
+      <span>–</span>
+      <input type="datetime-local" id="to" aria-label="To">
+    </form>
+    <div id="status">Loading…</div>
+  </div>
   <form class="row" id="auth">
     <span id="authLabel">Eufy verification code:</span>
     <img id="captcha" alt="" hidden>
@@ -152,7 +163,7 @@ async function load(reset) {
     card.onclick = () => play(e, n);
     grid.append(card);
   }
-  if (reset && !events.length) $("days").innerHTML = `<h2>${ranged() ? "No events in this period" : "No events"}</h2>`;
+  if (reset && !events.length) renderEmpty();
   if (events.length) oldest = events[events.length - 1].start;
   $("more").hidden = events.length < 60;
 }
@@ -176,16 +187,59 @@ $("close").onclick = () => $("player").close();
 $("player").onclose = () => { const v = $("player").querySelector("video"); v.pause(); v.removeAttribute("src"); v.load(); };
 $("more").onclick = () => load(false);
 
-// Date and time range: ?from=…&to=… in the address preselects it (handy for a link from Home Assistant).
-const ranged = () => Boolean($("from").value || $("to").value);
-const applyRange = () => { $("clear").hidden = !ranged(); load(true); };
+// Period: quick choices fill the same from/to bounds that "Custom" lets you type. The bounds are the
+// cameras' wall-clock time. ?from=…&to=… in the address preselects a custom range (a link from Home Assistant).
+const PERIODS = [["all", "All time"], ["today", "Today"], ["yesterday", "Yesterday"], ["week", "Last 7 days"], ["custom", "Custom"]];
+const pad = n => String(n).padStart(2, "0");
+const day = offset => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+let period = "all";
+
+function renderPeriods() {
+  $("periods").replaceChildren(...PERIODS.map(([key, label]) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (key === period ? " on" : "");
+    b.textContent = label;
+    b.onclick = () => setPeriod(key);
+    return b;
+  }));
+  $("range").hidden = period !== "custom";
+}
+
+function setPeriod(next) {
+  period = next;
+  if (next === "custom") {
+    // Start from the bounds of the previous choice, or today when there were none.
+    if (!$("from").value && !$("to").value) $("from").value = `${day(0)}T00:00`;
+  } else {
+    $("from").value = next === "all" ? "" : `${day(next === "today" ? 0 : next === "yesterday" ? -1 : -6)}T00:00`;
+    $("to").value = next === "yesterday" ? `${day(-1)}T23:59` : "";
+  }
+  renderPeriods();
+  load(true);
+}
+
+function renderEmpty() {
+  const filtered = period !== "all" || device;
+  const box = document.createElement("div");
+  box.className = "empty";
+  box.innerHTML = `<strong>${filtered ? "No events match this filter" : "No events yet"}</strong>${filtered ? "Try a wider period or another camera." : ""}`;
+  if (filtered) {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = "Show all events";
+    b.onclick = () => { device = ""; renderCameras(); setPeriod("all"); };
+    box.append(document.createElement("br"), b);
+  }
+  $("days").replaceChildren(box);
+}
+
 for (const id of ["from", "to"]) {
   $(id).value = (new URLSearchParams(location.search).get(id) || "").slice(0, 16);
-  $(id).onchange = applyRange;
+  $(id).onchange = () => load(true);
 }
-$("clear").hidden = !ranged();
-$("clear").onclick = () => { $("from").value = $("to").value = ""; applyRange(); };
+if ($("from").value || $("to").value) period = "custom";
 $("range").onsubmit = e => e.preventDefault();
+renderPeriods();
 
 (async () => {
   try { await status(); } catch (error) { $("status").textContent = `Cannot reach Eufy Clips (${error.message})`; return; }
