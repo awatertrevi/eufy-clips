@@ -8,6 +8,7 @@ import { Sync } from "./sync.mjs";
 import { Prefetch } from "./prefetch.mjs";
 import { WiredCameras, localTime } from "./wired.mjs";
 import { DiskRetention } from "./retention.mjs";
+import { HomeAssistant } from "./homeassistant.mjs";
 import { createLog } from "./log.mjs";
 import { startHttp } from "./http.mjs";
 
@@ -35,6 +36,9 @@ const config = {
   wiredDir: env("EUFY_CLIPS_WIRED_DIR", ""),
   wiredDays: Number(env("EUFY_CLIPS_WIRED_DAYS", "7")),
   wiredMaxGb: Number(env("EUFY_CLIPS_WIRED_MAX_GB", "200")),
+  // Optional: report health to Home Assistant as sensors (long-lived access token of an HA user).
+  haUrl: env("EUFY_CLIPS_HA_URL", ""),
+  haToken: env("EUFY_CLIPS_HA_TOKEN", ""),
   // Cameras are named in the Eufy app, which allows duplicates: an indoor and an outdoor camera in the
   // same room end up with one name. "SERIAL=Name,SERIAL=Name" renames them here.
   names: Object.fromEntries(env("EUFY_CLIPS_NAMES", "").split(",").map(p => p.trim()).filter(Boolean)
@@ -66,9 +70,19 @@ const retention = new DiskRetention([
 ], config, log);
 retention.start();
 startHttp({ client, store, cache, sync, wired, retention, config, log });
+const homeAssistant = new HomeAssistant(config, log, () => ({
+  eufy: client.state,
+  sync: sync.last,
+  events: Object.values(store.countsByDevice()).reduce((a, b) => a + b, 0),
+  storage: retention.status(),
+  wired: wired.status(),
+}));
+homeAssistant.start();
 // A camera that stops serving its stream needs its RTSP switch flipped, not another connection attempt.
 wired.onRefused = serial => client.enableRtsp(serial);
 client.on("state", async state => {
+  // A lost or regained Eufy session is worth telling Home Assistant straight away, not in five minutes.
+  homeAssistant.push();
   if (state !== "connected") return;
   try {
     wired.start(await client.wiredCameras());
@@ -85,6 +99,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     store.flush();
     retention.stop();
+    homeAssistant.stop();
     wired.stop();
     client.close();
     process.exit(0);

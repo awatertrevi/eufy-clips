@@ -320,3 +320,37 @@ test("an archive limit of 0 GB leaves only the disk as the bound", () => {
   assert.equal(fs.existsSync(path.join(camDir, name(segment))), true);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("coverage counts the recorded share of the window and reports the holes in it", () => {
+  const { dir, wired } = fixture();
+  const camDir = path.join(dir, SERIAL);
+  fs.mkdirSync(camDir, { recursive: true });
+  const now = Math.floor(Date.now() / 60_000) * 60_000;
+  // Two hours: the first 30 min recorded, a 60 min hole, then 30 min recorded up to now.
+  const write = (startMs, minutes) => {
+    for (let t = startMs; t < startMs + minutes * 60_000; t += 30_000) {
+      const p = path.join(camDir, name(new Date(t)));
+      fs.writeFileSync(p, "x");
+      fs.utimesSync(p, (t + 30_000) / 1000, (t + 30_000) / 1000);
+    }
+  };
+  write(now - 120 * 60_000, 30);
+  write(now - 30 * 60_000, 30);
+  register(wired);
+  const c = wired.coverage(SERIAL, 120 * 60_000, now);
+  wired.stop();
+  // The last segment before a hole counts up to its 45 s cap rather than its 30 s slot: a quarter minute.
+  assert.ok(Math.abs(c.percent - 50) <= 0.5, `${c.percent}`);
+  assert.equal(c.gaps, 1);
+  assert.equal(c.longestGapMinutes, 60);
+  assert.equal(c.lastVideo, new Date(now).toISOString());
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("coverage of a camera with nothing recorded is one hole across the whole window", () => {
+  const { wired } = fixture();
+  register(wired);
+  const c = wired.coverage(SERIAL, 3_600_000);
+  wired.stop();
+  assert.deepEqual(c, { percent: 0, gaps: 1, longestGapMinutes: 60, lastVideo: null });
+});
