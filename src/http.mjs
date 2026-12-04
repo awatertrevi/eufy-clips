@@ -65,6 +65,11 @@ export function startHttp({ client, store, cache, sync, wired, config, log }) {
         const event = store.get(media[1]);
         if (!event) return send(res, 404, { error: "unknown event" });
         const file = media[2] === "clip.mp4" ? await cache.clip(event) : await cache.thumbnail(event);
+        // ?download=1 makes the browser save the clip instead of playing it, also where the page's
+        // download attribute is ignored (the Home Assistant app's web view).
+        if (url.searchParams.has("download")) {
+          res.setHeader("content-disposition", `attachment; filename="clip ${event.start.replace(/:/g, ".")}.${media[2].slice(-3)}"`);
+        }
         return sendFile(req, res, file, media[2] === "clip.mp4" ? "video/mp4" : "image/jpeg", "private, max-age=86400");
       }
 
