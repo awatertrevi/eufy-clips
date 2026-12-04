@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { FRESH_MS } from "./retention.mjs";
 
 /** Models that are their own station and keep recordings we cannot decrypt. */
 export const WIRED_MODELS = new Set(["T8410"]);
@@ -338,7 +339,8 @@ export class WiredCameras {
   /** Drop segments older than the retention window, and the oldest ones once the archive is over budget. */
   prune() {
     const cutoff = Date.now() - this.#config.wiredDays * 86_400_000;
-    const budget = this.#config.wiredMaxGb * 1024 ** 3;
+    // 0 = no size limit of its own: only the minimum free space on the disk bounds it.
+    const budget = this.#config.wiredMaxGb > 0 ? this.#config.wiredMaxGb * 1024 ** 3 : Infinity;
     const all = [];
     for (const serial of this.#cameras.keys()) {
       for (const segment of this.#segments(serial)) {
@@ -363,6 +365,23 @@ export class WiredCameras {
       fs.rmSync(segment.file, { force: true });
       total -= segment.size;
     }
+  }
+
+  get dir() {
+    return this.#dir;
+  }
+
+  /** Every segment as { file, size, at, fresh }, for the disk retention; the one being written is fresh. */
+  items() {
+    const now = Date.now();
+    return [...this.#cameras.keys()].flatMap(serial => this.#segments(serial).flatMap(segment => {
+      try {
+        const stat = fs.statSync(segment.file);
+        return [{ file: segment.file, size: stat.size, at: segment.start, fresh: now - stat.mtimeMs < FRESH_MS }];
+      } catch {
+        return [];
+      }
+    }));
   }
 
   /** What the archive holds per camera, for the status endpoint. */

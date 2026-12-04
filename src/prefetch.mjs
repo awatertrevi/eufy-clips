@@ -7,6 +7,7 @@ const pad = n => String(n).padStart(2, "0");
 const localStamp = date =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const recorded = stamp => Date.parse(String(stamp).replace(" ", "T"));
 
 const MAX_ATTEMPTS = 2;
 const HEADROOM = 0.9;
@@ -49,10 +50,14 @@ export class Prefetch {
     for (const event of events) {
       if (this.#client.state !== "connected") break;
       const needsClip = !this.#cache.has(event);
-      // Prefetching never evicts clips to make room for more; it stops once the cache is nearly full.
+      // A full cache makes room by dropping its oldest recording, so a newer clip may still come in;
+      // events are walked newest first, so once one is older than everything cached the pass is done.
       if (needsClip && this.#cache.size() > this.#cache.budget() * HEADROOM) {
-        this.#log.info(`prefetch: cache full, stopping after ${fetched} clips`);
-        break;
+        const oldest = this.#cache.oldest();
+        if (oldest === null || recorded(event.start) <= oldest) {
+          this.#log.info(`prefetch: cache full, stopping after ${fetched} clips`);
+          break;
+        }
       }
       try {
         if (!this.#cache.hasThumbnail(event)) {

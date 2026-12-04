@@ -288,3 +288,35 @@ test("a camera that refuses the stream is asked to switch it back on", { skip: !
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("segments are listed for the disk retention, the one being written as fresh", () => {
+  const { dir, wired } = fixture();
+  const camDir = path.join(dir, SERIAL);
+  fs.mkdirSync(camDir, { recursive: true });
+  const old = new Date(Date.now() - 3 * 3_600_000);
+  const current = new Date(Date.now() - 20_000);
+  fs.writeFileSync(path.join(camDir, name(old)), "old");
+  const t = old.getTime() / 1000 + 30;
+  fs.utimesSync(path.join(camDir, name(old)), t, t);
+  fs.writeFileSync(path.join(camDir, name(current)), "current");
+  register(wired);
+  const items = wired.items();
+  wired.stop();
+  assert.deepEqual(items.map(i => [i.size, i.fresh]), [[3, false], [7, true]]);
+  assert.equal(items[0].at, Math.floor(old.getTime() / 1000) * 1000);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("an archive limit of 0 GB leaves only the disk as the bound", () => {
+  const { dir, config, wired } = fixture();
+  const camDir = path.join(dir, SERIAL);
+  fs.mkdirSync(camDir, { recursive: true });
+  const segment = new Date(Date.now() - 3_600_000);
+  fs.writeFileSync(path.join(camDir, name(segment)), "x");
+  register(wired);
+  config.wiredMaxGb = 0;
+  wired.prune();
+  wired.stop();
+  assert.equal(fs.existsSync(path.join(camDir, name(segment))), true);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

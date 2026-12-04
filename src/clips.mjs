@@ -1,9 +1,10 @@
 // Clip and thumbnail cache. Clips are fetched from the HomeBase when played or prefetched, muxed to MP4
-// with ffmpeg and kept until the cache exceeds its size budget.
+// with ffmpeg and kept until the cache exceeds its size budget; then the oldest recordings go first.
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { repairThumbnail } from "./thumbnail.mjs";
+import { FRESH_MS, oldestFirst } from "./retention.mjs";
 
 export class ClipCache {
   #client;
@@ -12,15 +13,19 @@ export class ClipCache {
   #maxBytes;
   #minFreeBytes;
   #log;
+  #startOf;
   #inflight = new Map();
 
-  constructor(client, wired, config, log) {
+  /** `startOf(eventId)` gives when an event was recorded (epoch ms), so eviction can go oldest first. */
+  constructor(client, wired, config, log, startOf = () => null) {
     this.#client = client;
     this.#wired = wired;
     this.#dir = path.join(config.dataDir, "cache");
-    this.#maxBytes = config.cacheMaxMb * 1024 * 1024;
+    // 0 = no cache limit of its own: only the minimum free space on the disk bounds it.
+    this.#maxBytes = config.cacheMaxMb > 0 ? config.cacheMaxMb * 1024 * 1024 : Infinity;
     this.#minFreeBytes = config.minFreeMb * 1024 * 1024;
     this.#log = log;
+    this.#startOf = startOf;
     fs.mkdirSync(this.#dir, { recursive: true });
     for (const file of fs.readdirSync(this.#dir)) {
       if (/\.(mp4|jpg)$/.test(file) && !/\.v2\.(mp4|jpg)$/.test(file)) fs.rmSync(path.join(this.#dir, file));
@@ -72,16 +77,38 @@ export class ClipCache {
     return fs.existsSync(this.thumbPath(event));
   }
 
-  #clips() {
-    return fs.readdirSync(this.#dir).filter(f => f.endsWith(".mp4")).map(f => {
-      const stat = fs.statSync(path.join(this.#dir, f));
-      return { file: path.join(this.#dir, f), size: stat.size, used: stat.atimeMs };
+  get dir() {
+    return this.#dir;
+  }
+
+  /**
+   * Cached clips as { file, size, at, fresh }: `at` is when the event was recorded (the download time for
+   * an event the index no longer knows), `fresh` marks a clip fetched minutes ago that may still be playing.
+   */
+  items() {
+    const now = Date.now();
+    return fs.readdirSync(this.#dir).filter(f => f.endsWith(".mp4")).flatMap(f => {
+      const file = path.join(this.#dir, f);
+      let stat;
+      try {
+        stat = fs.statSync(file);
+      } catch {
+        return [];
+      }
+      const at = this.#startOf(f.replace(/\.v2\.mp4$/, "")) ?? stat.mtimeMs;
+      return [{ file, size: stat.size, at, fresh: now - stat.mtimeMs < FRESH_MS }];
     });
+  }
+
+  /** When the oldest cached clip was recorded (epoch ms), or null when there is none. */
+  oldest() {
+    const items = this.items();
+    return items.length ? Math.min(...items.map(i => i.at)) : null;
   }
 
   /** Bytes of cached clips. */
   size() {
-    return this.#clips().reduce((sum, c) => sum + c.size, 0);
+    return this.items().reduce((sum, c) => sum + c.size, 0);
   }
 
   /** The configured budget, lowered when the disk would otherwise drop below the minimum free space. */
@@ -102,13 +129,13 @@ export class ClipCache {
       if (this.#wired?.has(event.station)) {
         await this.#wired.cut(event, file);
         this.#log.info(`clip ${event.id}: ${(fs.statSync(file).size / 1e6).toFixed(1)} MB cut from the archive in ${((Date.now() - started) / 1000).toFixed(1)} s`);
-        this.#evict();
+        this.evict();
         return file;
       }
       const { video, audio, fps, stats } = await this.#client.downloadClip(event, { background });
       await mux(video, audio, fps, file);
       this.#log.info(`clip ${event.id}: ${(fs.statSync(file).size / 1e6).toFixed(1)} MB in ${((Date.now() - started) / 1000).toFixed(1)} s ${JSON.stringify(stats)}`);
-      this.#evict();
+      this.evict();
       return file;
     });
   }
@@ -131,16 +158,12 @@ export class ClipCache {
     return this.#inflight.get(key);
   }
 
-  /** Remove least recently used clips once the cache is over budget; thumbnails are small and stay. */
-  #evict() {
-    const clips = this.#clips().sort((a, b) => a.used - b.used);
-    const budget = this.budget();
-    let total = clips.reduce((sum, c) => sum + c.size, 0);
-    for (const clip of clips) {
-      if (total <= budget) break;
-      fs.rmSync(clip.file, { force: true });
-      total -= clip.size;
-    }
+  /** Remove the oldest recordings once the cache is over budget; thumbnails are small and stay. */
+  evict() {
+    const clips = this.items();
+    const over = clips.reduce((sum, c) => sum + c.size, 0) - this.budget();
+    if (over <= 0) return;
+    for (const clip of oldestFirst(clips, over)) fs.rmSync(clip.file, { force: true });
   }
 }
 

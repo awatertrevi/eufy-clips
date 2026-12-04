@@ -9,7 +9,7 @@ import { timeBound } from "./store.mjs";
 const PUBLIC = path.join(import.meta.dirname, "..", "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 
-export function startHttp({ client, store, cache, sync, wired, config, log }) {
+export function startHttp({ client, store, cache, sync, wired, retention, config, log }) {
   const authorized = (req, url) => {
     const supplied = url.searchParams.get("token") ?? /(?:^|;\s*)eufy_clips=([^;]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
     const a = Buffer.from(supplied);
@@ -29,7 +29,7 @@ export function startHttp({ client, store, cache, sync, wired, config, log }) {
       }
 
       if (url.pathname === "/api/status") {
-        return send(res, 200, { eufy: client.state, captcha: client.state === "needs-captcha" ? client.captcha?.image : undefined, sync: sync.last, events: store.countsByDevice(stations), wired: wired?.status() });
+        return send(res, 200, { eufy: client.state, captcha: client.state === "needs-captcha" ? client.captcha?.image : undefined, sync: sync.last, events: store.countsByDevice(stations), wired: wired?.status(), storage: retention?.status() });
       }
       if (url.pathname === "/api/2fa" && req.method === "POST") {
         const { code } = await body(req);

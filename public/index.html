@@ -120,7 +120,14 @@ const names = () => Object.fromEntries(cameras.flatMap(c => (c.members ?? [c.ser
 async function status() {
   const s = await api("api/status");
   const total = Object.values(s.events).reduce((a, b) => a + b, 0);
-  $("status").textContent = `Eufy: ${s.eufy} · ${total} events` + (s.sync ? ` · synced ${new Date(s.sync.at).toLocaleTimeString()}` : "");
+  // How far back stored video goes: the oldest clip or recording still on disk.
+  const stored = Object.entries(s.storage ?? {}).filter(([, v]) => v.oldest);
+  const since = stored.map(([, v]) => v.oldest).sort()[0];
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  $("status").textContent = `Eufy: ${s.eufy} · ${total} events` + (s.sync ? ` · synced ${new Date(s.sync.at).toLocaleTimeString()}` : "") + (since ? ` · video since ${day(since)}` : "");
+  const disk = stored[0]?.[1].disk;
+  $("status").title = stored.map(([name, v]) => `${name}: ${v.files} files, ${(v.bytes / 1e9).toFixed(1)} GB, oldest ${day(v.oldest)}`)
+    .concat(disk ? [`disk: ${(disk.freeBytes / 1e9).toFixed(1)} of ${(disk.totalBytes / 1e9).toFixed(0)} GB free (keeps ${(disk.minFreeBytes / 1e9).toFixed(1)} GB free)`] : []).join("\n");
   const needs = s.eufy === "needs-2fa" || s.eufy === "needs-captcha";
   $("auth").style.display = needs ? "flex" : "none";
   $("authLabel").textContent = s.eufy === "needs-captcha" ? "Captcha:" : "Eufy verification code:";

@@ -6,7 +6,8 @@ import { EventStore } from "./store.mjs";
 import { ClipCache } from "./clips.mjs";
 import { Sync } from "./sync.mjs";
 import { Prefetch } from "./prefetch.mjs";
-import { WiredCameras } from "./wired.mjs";
+import { WiredCameras, localTime } from "./wired.mjs";
+import { DiskRetention } from "./retention.mjs";
 import { createLog } from "./log.mjs";
 import { startHttp } from "./http.mjs";
 
@@ -49,19 +50,29 @@ const log = createLog();
 const client = new EufyClient(config, log);
 const store = new EventStore(config.dataDir);
 const wired = new WiredCameras(config, log);
-const cache = new ClipCache(client, wired, config, log);
+const cache = new ClipCache(client, wired, config, log, id => {
+  const start = store.get(id)?.start;
+  return start ? localTime(start) : null;
+});
 cache.adoptLegacy(store.legacy);
 store.flush();
 const sync = new Sync(client, store, config, log);
 const prefetch = new Prefetch(client, store, cache, config, log);
 sync.onSynced = () => prefetch.kick();
-startHttp({ client, store, cache, sync, wired, config, log });
+// When the disk runs below EUFY_CLIPS_MIN_FREE_MB, the oldest clips and recordings go first.
+const retention = new DiskRetention([
+  { name: "clips", dir: cache.dir, items: () => cache.items() },
+  { name: "recordings", dir: wired.dir, items: () => wired.items() },
+], config, log);
+retention.start();
+startHttp({ client, store, cache, sync, wired, retention, config, log });
 // A camera that stops serving its stream needs its RTSP switch flipped, not another connection attempt.
 wired.onRefused = serial => client.enableRtsp(serial);
 client.on("state", async state => {
   if (state !== "connected") return;
   try {
     wired.start(await client.wiredCameras());
+    retention.run();
   } catch (error) {
     log.warn(`wired: ${error.message}`);
   }
@@ -73,6 +84,7 @@ await client.start();
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     store.flush();
+    retention.stop();
     wired.stop();
     client.close();
     process.exit(0);
