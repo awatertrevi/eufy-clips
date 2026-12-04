@@ -8,8 +8,8 @@ has stored on its own storage. Eufy Clips reads the HomeBase's event database ov
 app uses, downloads a clip when you press play, decrypts it and serves it as a normal MP4.
 
 - Timeline of events per day with thumbnails and detection type (person, motion, …), filterable per camera,
-  per period (today, yesterday, last 7 days, or a range picked on a calendar with optional times) and per kind of
-  detection (only the kinds your cameras actually report are offered)
+  per period (one date menu: today, yesterday, last 7 or 30 days, or a range picked on the calendar with optional
+  times) and per kind of detection (only the kinds your cameras actually report are offered)
 - Clips of the last 7 days are prefetched in the background and play instantly; older clips are fetched on demand
   (typically 7–25 s the first time, instant from the cache afterwards)
 - Several HomeBases (also in different houses) in one service, with a per-HomeBase view

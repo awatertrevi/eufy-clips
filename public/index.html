@@ -15,18 +15,28 @@
   .chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 16px; padding: 4px 12px; cursor: pointer; font: inherit; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   [hidden] { display: none !important; }
-  #filters { margin-top: 8px; }
-  #periods .chip { font-size: 13px; padding: 3px 10px; }
-  #periods .chip.on { background: var(--text); border-color: var(--text); color: var(--bg); }
-  #kinds { padding-left: 10px; border-left: 1px solid var(--line); }
-  #kinds .chip { font-size: 13px; padding: 3px 10px; }
-  #kinds .chip.on { background: color-mix(in srgb, var(--accent) 16%, var(--card)); border-color: var(--accent); color: var(--text); }
-  #kinds .chip.on::before { content: "✓ "; color: var(--accent); }
-  @media (max-width: 520px) { #kinds { padding-left: 0; border-left: 0; } }
-  .chip:focus-visible, #picker button:focus-visible, #picker input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #filters { margin-top: 10px; gap: 10px; }
+  /* Period: one dropdown button; detection: one segmented control. Both quieter than the camera pills. */
+  .select { display: inline-flex; align-items: center; gap: 6px; height: 30px; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .select:hover { border-color: var(--muted); }
+  .select svg { color: var(--muted); flex: none; }
+  .select.set { border-color: var(--accent); }
+  .select.set svg { color: var(--accent); }
+  .select::after { content: ""; width: 5px; height: 5px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); margin-left: 2px; }
+  .seg { display: inline-flex; height: 30px; align-items: stretch; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 2px; }
+  .seg button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; padding: 0 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-checked="true"] { background: var(--line); color: var(--text); font-weight: 600; }
+  .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+  .link:hover { text-decoration: underline; }
+  .chip:focus-visible, .select:focus-visible, .seg button:focus-visible, .link:focus-visible, #picker button:focus-visible, #picker input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   #status { color: var(--muted); font-size: 12px; margin-left: auto; }
   #filters { position: relative; }
-  #picker { position: absolute; top: calc(100% + 8px); left: 0; z-index: 5; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); max-width: 100%; }
+  #picker { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; display: flex; gap: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); max-width: 100%; }
+  #picker .quick { display: flex; flex-direction: column; gap: 2px; min-width: 128px; padding-right: 12px; border-right: 1px solid var(--line); }
+  #picker .quick button { text-align: left; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  #picker .quick button:hover { background: var(--line); }
+  #picker .quick button[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
   #picker .nav { display: flex; justify-content: space-between; margin-bottom: 4px; }
   #picker .nav button { border: 0; background: none; color: var(--text); font: inherit; font-size: 18px; line-height: 1; width: 30px; height: 30px; border-radius: 15px; cursor: pointer; }
   #picker .nav button:hover:not(:disabled) { background: var(--line); }
@@ -45,7 +55,7 @@
   #picker footer input { font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); color-scheme: light dark; }
   #picker footer .chip { margin-left: auto; font-size: 13px; padding: 3px 12px; }
   #hint { flex-basis: 100%; }
-  @media (max-width: 640px) { .month:first-child { display: none; } .months { justify-content: center; } #picker { right: 0; } .cal { grid-template-columns: repeat(7, minmax(34px, 1fr)); } .month { flex: 1; } }
+  @media (max-width: 640px) { .month:first-child { display: none; } .months { justify-content: center; } #picker { right: 0; flex-direction: column; } #picker .quick { flex-direction: row; flex-wrap: wrap; min-width: 0; padding: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--line); } .cal { grid-template-columns: repeat(7, minmax(34px, 1fr)); } .month { flex: 1; } }
   @media (max-width: 520px) { #status { margin-left: 0; width: 100%; } }
   .empty { text-align: center; color: var(--muted); padding: 64px 16px; }
   .empty strong { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
@@ -75,18 +85,25 @@
 <header>
   <div class="row" id="cameras"></div>
   <div class="row" id="filters">
-    <div class="row" id="periods"></div>
-    <div class="row" id="kinds" role="group" aria-label="Detection" hidden></div>
+    <button type="button" class="select" id="dateBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker">
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zm-2 7h14v11H5V9z"/></svg>
+      <span id="dateLabel">All time</span>
+    </button>
+    <div class="seg" id="kinds" role="radiogroup" aria-label="Detection" hidden></div>
+    <button type="button" class="link" id="clear" hidden>Clear</button>
     <input type="hidden" id="from"><input type="hidden" id="to">
-    <div id="picker" hidden>
-      <div class="nav"><button type="button" id="prev" aria-label="Previous month">‹</button><button type="button" id="next" aria-label="Next month">›</button></div>
-      <div class="months" id="months"></div>
-      <footer>
-        <span id="hint"></span>
-        <label>From <input type="time" id="fromTime" value="00:00"></label>
-        <label>to <input type="time" id="toTime" value="23:59"></label>
-        <button type="button" class="chip" id="done">Done</button>
-      </footer>
+    <div id="picker" role="dialog" aria-label="Period" hidden>
+      <div class="quick" id="periods" role="radiogroup" aria-label="Quick choices"></div>
+      <div class="calpane">
+        <div class="nav"><button type="button" id="prev" aria-label="Previous month">‹</button><button type="button" id="next" aria-label="Next month">›</button></div>
+        <div class="months" id="months"></div>
+        <footer>
+          <span id="hint"></span>
+          <label>From <input type="time" id="fromTime" value="00:00"></label>
+          <label>to <input type="time" id="toTime" value="23:59"></label>
+          <button type="button" class="chip" id="done">Done</button>
+        </footer>
+      </div>
     </div>
     <div id="status">Loading…</div>
   </div>
@@ -120,9 +137,9 @@ const withToken = path => {
 };
 const api = path => fetch(withToken(path), { credentials: "same-origin" }).then(r => r.ok ? r.json() : Promise.reject(new Error(r.status)));
 let cameras = [], device = "", oldest = null;
-// Detection kinds to show (none selected = all). "motion" is an event without an AI detection.
+// Detection kind to show ("" = all). "motion" is an event without an AI detection.
 const KINDS = [["person", "Person"], ["vehicle", "Vehicle"], ["pet", "Pet"], ["crying", "Crying"], ["sound", "Sound"], ["motion", "Motion only"]];
-let kinds = new Set((new URLSearchParams(location.search).get("detection") || "").split(",").filter(Boolean));
+let kind = (new URLSearchParams(location.search).get("detection") || "").split(",")[0];
 let kindCounts = {};
 // A camera entry can cover several devices; every member maps to the entry's name.
 const names = () => Object.fromEntries(cameras.flatMap(c => (c.members ?? [c.serial]).map(m => [m, c.name])));
@@ -169,24 +186,32 @@ function renderCameras() {
   }));
 }
 
-/** Chips for the kinds that occur, in a fixed order; hidden when there is nothing to choose between. */
+/** A segmented control with the kinds that occur, in a fixed order; hidden when there is nothing to choose. */
 function renderKinds() {
   renderKinds.shown = { ...kindCounts };
   const offered = KINDS.filter(([key]) => kindCounts[key]).concat(
     Object.keys(kindCounts).filter(k => !KINDS.some(([key]) => key === k)).map(k => [k, k[0].toUpperCase() + k.slice(1)]));
-  // A kind chosen in the address that no event has would hide everything without a chip to undo it.
-  for (const k of kinds) if (!kindCounts[k] && Object.keys(kindCounts).length) kinds.delete(k);
+  // A kind chosen in the address that no event has would hide everything without a way to undo it.
+  if (kind && !kindCounts[kind] && Object.keys(kindCounts).length) kind = "";
   $("kinds").hidden = offered.length < 2;
-  $("kinds").replaceChildren(...offered.map(([key, label]) => {
+  $("kinds").replaceChildren(...[["", "All"], ...offered].map(([key, label]) => {
     const b = document.createElement("button");
-    b.className = "chip" + (kinds.has(key) ? " on" : "");
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", key === kind);
     b.textContent = label;
-    b.setAttribute("aria-pressed", kinds.has(key));
-    b.title = `${kindCounts[key].toLocaleString()} events in total` + (kinds.has(key) ? " · click again to show every kind" : "");
-    b.onclick = () => { kinds.has(key) ? kinds.delete(key) : kinds.add(key); renderKinds(); load(true); };
+    if (key) b.title = `${kindCounts[key].toLocaleString()} events in total`;
+    b.onclick = () => { if (key === kind) return; kind = key; renderKinds(); load(true); };
     return b;
   }));
+  renderClear();
 }
+
+/** "Clear" appears once the period or kind differs from the default; the camera has its own "All cameras". */
+function renderClear() {
+  $("clear").hidden = period === "all" && !kind;
+}
+$("clear").onclick = () => { kind = ""; renderKinds(); setPeriod("all"); };
 
 const lazy = new IntersectionObserver(entries => {
   for (const entry of entries) {
@@ -205,7 +230,7 @@ async function load(reset) {
   const mine = generation;
   const params = new URLSearchParams({ limit: "60" });
   if (device) params.set("device", device);
-  if (kinds.size) params.set("detection", [...kinds].join(","));
+  if (kind) params.set("detection", kind);
   if (oldest) params.set("before", oldest);
   // Wall-clock time of the cameras, same as the times on the cards.
   if ($("from").value) params.set("from", $("from").value);
@@ -269,7 +294,7 @@ $("more").onclick = () => load(false);
 
 // Period: quick choices and the range picker fill the same from/to bounds ("YYYY-MM-DDTHH:MM", the
 // cameras' wall-clock time). ?from=…&to=… in the address preselects a range (a link from Home Assistant).
-const PERIODS = [["all", "All time"], ["today", "Today"], ["yesterday", "Yesterday"], ["week", "Last 7 days"], ["custom", "Custom"]];
+const PERIODS = [["today", "Today"], ["yesterday", "Yesterday"], ["week", "Last 7 days"], ["month", "Last 30 days"], ["all", "All time"]];
 const pad = n => String(n).padStart(2, "0");
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const day = offset => { const d = new Date(); d.setDate(d.getDate() + offset); return iso(d); };
@@ -283,33 +308,34 @@ function boundLabel(value, defaultTime) {
 }
 function rangeLabel() {
   const from = $("from").value, to = $("to").value;
-  if (!from && !to) return "Custom";
+  if (!from && !to) return "All time";
   if (!to) return `From ${boundLabel(from, "00:00")}`;
   if (!from) return `Until ${boundLabel(to, "23:59")}`;
   const a = boundLabel(from, "00:00"), b = boundLabel(to, "23:59");
   return a === b ? a : `${a} – ${b}`;
 }
 
+/** The button shows the choice ("Today", "3 – 5 Dec"); the panel lists the quick choices next to the calendar. */
 function renderPeriods() {
+  $("dateLabel").textContent = period === "custom" ? rangeLabel() : PERIODS.find(([key]) => key === period)[1];
+  $("dateBtn").classList.toggle("set", period !== "all");
   $("periods").replaceChildren(...PERIODS.map(([key, label]) => {
     const b = document.createElement("button");
-    b.className = "chip" + (key === period ? " on" : "");
-    b.dataset.period = key;
-    b.textContent = key === "custom" && period === "custom" ? rangeLabel() : label;
-    b.onclick = () => key === "custom" && period === "custom" ? ($("picker").hidden ? openPicker() : closePicker()) : setPeriod(key);
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", key === period);
+    b.textContent = label;
+    b.onclick = () => setPeriod(key);
     return b;
   }));
+  renderClear();
 }
 
+const START = { today: 0, yesterday: -1, week: -6, month: -29 };
 function setPeriod(next) {
   period = next;
-  if (next === "custom") {
-    // Keeps the bounds of the previous choice until a range is picked, so the list does not change yet.
-    renderPeriods();
-    return openPicker();
-  }
   closePicker();
-  $("from").value = next === "all" ? "" : `${day(next === "today" ? 0 : next === "yesterday" ? -1 : -6)}T00:00`;
+  $("from").value = next === "all" ? "" : `${day(START[next])}T00:00`;
   $("to").value = next === "yesterday" ? `${day(-1)}T23:59` : "";
   renderPeriods();
   load(true);
@@ -327,9 +353,11 @@ function openPicker() {
   const anchor = new Date(`${pick.end ?? day(0)}T12:00`);
   view = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   $("picker").hidden = false;
+  $("dateBtn").setAttribute("aria-expanded", "true");
   renderPicker();
 }
-const closePicker = () => { $("picker").hidden = true; };
+const closePicker = () => { $("picker").hidden = true; $("dateBtn").setAttribute("aria-expanded", "false"); };
+$("dateBtn").onclick = () => ($("picker").hidden ? openPicker() : closePicker());
 
 function renderMonth(first) {
   const box = document.createElement("div");
@@ -395,6 +423,7 @@ function applyPick() {
   if (!pick.start || !pick.end) return;
   $("from").value = `${pick.start}T${$("fromTime").value || "00:00"}`;
   $("to").value = `${pick.end}T${$("toTime").value || "23:59"}`;
+  period = "custom";
   paint();
   renderPeriods();
   load(true);
@@ -404,19 +433,19 @@ $("prev").onclick = () => { view = new Date(view.getFullYear(), view.getMonth() 
 $("next").onclick = () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderPicker(); };
 $("fromTime").onchange = $("toTime").onchange = applyPick;
 $("done").onclick = closePicker;
-document.addEventListener("pointerdown", e => { if (!$("picker").hidden && !e.target.closest('#picker, [data-period="custom"]')) closePicker(); });
+document.addEventListener("pointerdown", e => { if (!$("picker").hidden && !e.target.closest("#picker, #dateBtn")) closePicker(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("picker").hidden) closePicker(); });
 
 function renderEmpty() {
-  const filtered = period !== "all" || device || kinds.size;
+  const filtered = period !== "all" || device || kind;
   const box = document.createElement("div");
   box.className = "empty";
-  box.innerHTML = `<strong>${filtered ? "No events match this filter" : "No events yet"}</strong>${filtered ? `Try a wider period${kinds.size ? ", another kind of detection" : ""} or another camera.` : ""}`;
+  box.innerHTML = `<strong>${filtered ? "No events match this filter" : "No events yet"}</strong>${filtered ? `Try a wider period${kind ? ", another kind of detection" : ""} or another camera.` : ""}`;
   if (filtered) {
     const b = document.createElement("button");
     b.className = "chip";
     b.textContent = "Show all events";
-    b.onclick = () => { device = ""; kinds.clear(); renderCameras(); renderKinds(); setPeriod("all"); };
+    b.onclick = () => { device = ""; kind = ""; renderCameras(); renderKinds(); setPeriod("all"); };
     box.append(document.createElement("br"), b);
   }
   $("days").replaceChildren(box);
