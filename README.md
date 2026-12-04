@@ -61,6 +61,11 @@ A T8410 also drops its RTSP server now and then without saying so: the `rtspStre
 recorder therefore asks for the switch to be turned off and on again over P2P (at most once every two
 minutes) instead of only retrying the connection.
 
+That request only helps if it arrives. A P2P session can stay "connected" while the camera stops acknowledging
+commands; every later command then waits in eufy-security-client's send queue until it ages out, hours later, so
+the camera keeps answering 404 all night. An aged-out command (return code -134) is taken as the sign: the session
+is closed, which empties the queue, and the next request connects afresh (at most once every two minutes per station).
+
 Budget roughly 11 GB per camera per day (1080p15 H.264 plus 16 kHz mono AAC); `EUFY_CLIPS_WIRED_DAYS` and
 `EUFY_CLIPS_WIRED_MAX_GB` bound it, and `EUFY_CLIPS_WIRED_DIR` should point at a disk that can take it.
 Set `EUFY_CLIPS_WIRED_DAYS=0` to leave wired cameras as an index with thumbnails only.
@@ -157,6 +162,8 @@ shows a field to enter it. The session is kept in the data directory, so restart
 | `EUFY_CLIPS_WIRED_DIR` | `<data>/segments` | RTSP archive of the wired cameras; put it on a disk with room |
 | `EUFY_CLIPS_WIRED_DAYS` | `7` | how long that archive is kept; `0` disables recording wired cameras |
 | `EUFY_CLIPS_WIRED_MAX_GB` | `200` | size ceiling for the archive; the oldest segments go first; `0` = no own limit, only free space |
+| `EUFY_CLIPS_HA_URL` | – | Home Assistant base URL for the health sensors, e.g. `http://homeassistant.local:8123` |
+| `EUFY_CLIPS_HA_TOKEN` | – | long-lived access token for that; both empty = no sensors |
 | `EUFY_CLIPS_NAMES` | – | rename cameras: `SERIAL=Name,SERIAL=Name`. Two cameras given the same name are shown as one, with their events in a single timeline — useful for two angles on the same room |
 
 ## Home Assistant
@@ -182,6 +189,21 @@ views:
   easy way: `cloudflared tunnel create clips`, ingress `https://clips.example.com` → `http://localhost:8787`.
   Anyone with the URL *and* token can watch your clips, so keep the token secret (or add Cloudflare Access).
 
+### Health sensors
+
+With `EUFY_CLIPS_HA_URL` and `EUFY_CLIPS_HA_TOKEN` (a long-lived access token of an HA user) set, the service
+pushes its health to Home Assistant every five minutes, and at once when the Eufy session changes state. It
+uses the REST API (`POST /api/states`), so no integration or MQTT broker is needed; the sensors disappear when
+HA restarts and return with the next push.
+
+| Entity | State | Attributes |
+| --- | --- | --- |
+| `sensor.eufy_clips` | session state (`connected`, `needs-2fa`, `disconnected`, …) | `last_sync`, `events`, `oldest_clip`, `oldest_recording`, `disk_free_gb`, `disk_min_free_gb` |
+| `sensor.eufy_clips_<camera>_coverage` | % of the last 24 h the wired camera's archive covers | `recording`, `gaps` (holes of a minute or more), `longest_gap_minutes`, `last_video` |
+
+An automation can then warn, for example, when coverage stays under 80 % or the session is not `connected`
+for an hour.
+
 ## API
 
 All endpoints except `/healthz` need `?token=` (or the cookie set from it).
@@ -189,7 +211,7 @@ All endpoints except `/healthz` need `?token=` (or the cookie set from it).
 | Path | |
 | --- | --- |
 | `GET /` | UI |
-| `GET /api/status` | session state (`connected`, `needs-2fa`, …), last sync, event counts per camera and per detection kind, per store (`clips`, `recordings`) the files, bytes, oldest recording and free disk space |
+| `GET /api/status` | session state (`connected`, `needs-2fa`, …), last sync, event counts per camera and per detection kind, per store (`clips`, `recordings`) the files, bytes, oldest recording and free disk space; per wired camera the archive and its `coverage` of the last 24 h |
 | `POST /api/2fa` `{code}` / `POST /api/captcha` `{answer}` | finish an Eufy login |
 | `GET /api/cameras?station=` | cameras on the configured HomeBases |
 | `GET /api/events?station=&device=&detection=&from=&to=&before=&limit=` | newest-first event list; `detection=person,vehicle` keeps events with any of those (`motion` = no AI detection); `from`/`to` are inclusive, in the cameras' local time (`2026-12-03T19:30`, or a bare date for the whole day) |

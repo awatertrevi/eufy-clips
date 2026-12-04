@@ -40,6 +40,9 @@ const WATCHDOG_INTERVAL_MS = 30_000;
 const PRE_ROLL_S = 2;
 const POST_ROLL_S = 3;
 const PRUNE_INTERVAL_MS = 5 * 60_000;
+// A break shorter than this is ffmpeg reconnecting, not a hole worth reporting.
+const GAP_MS = 60_000;
+const DAY_MS = 86_400_000;
 
 const pad = n => String(n).padStart(2, "0");
 const stamp = date =>
@@ -384,6 +387,41 @@ export class WiredCameras {
     }));
   }
 
+  /**
+   * How much of the last `windowMs` the archive of one camera covers: the share in percent, the holes of a
+   * minute or longer (also one still open at the end), the longest of them and when the last video was written.
+   */
+  coverage(serial, windowMs = DAY_MS, now = Date.now()) {
+    const from = now - windowMs;
+    const segments = this.#segments(serial).filter(s => s.end > from && s.start < now);
+    let covered = 0;
+    let gaps = 0;
+    let longest = 0;
+    let cursor = from;
+    const hole = until => {
+      const length = until - cursor;
+      if (length >= GAP_MS) {
+        gaps++;
+        longest = Math.max(longest, length);
+      }
+    };
+    for (const s of segments) {
+      const start = Math.max(s.start, from);
+      const end = Math.min(s.end, now);
+      if (start > cursor) hole(start);
+      covered += Math.max(0, end - Math.max(start, cursor));
+      cursor = Math.max(cursor, end);
+    }
+    hole(now);
+    const last = segments.at(-1);
+    return {
+      percent: Math.round((covered / windowMs) * 1000) / 10,
+      gaps,
+      longestGapMinutes: Math.round(longest / 60_000),
+      lastVideo: last ? new Date(last.end).toISOString() : null,
+    };
+  }
+
   /** What the archive holds per camera, for the status endpoint. */
   status() {
     const out = {};
@@ -394,6 +432,7 @@ export class WiredCameras {
         recording: Boolean(this.#recorders.get(serial)?.child),
         segments: segments.length,
         from: segments.length ? new Date(segments[0].start).toISOString() : null,
+        coverage: this.coverage(serial),
         bytes: segments.reduce((sum, s) => {
           try {
             return sum + fs.statSync(s.file).size;
