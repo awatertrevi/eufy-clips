@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { timeBound } from "./store.mjs";
+import { moment } from "./moment.mjs";
 
 const PUBLIC = path.join(import.meta.dirname, "..", "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -60,6 +61,35 @@ export function startHttp({ client, store, cache, sync, wired, retention, config
           limit: Math.min(Number(url.searchParams.get("limit")) || 60, 500),
         });
         return send(res, 200, events.map(e => ({ ...e, cached: cache.has(e), playable: cache.playable(e) })));
+      }
+
+      if (url.pathname === "/api/moment") {
+        const at = Number(url.searchParams.get("at"));
+        if (!Number.isFinite(at) || at <= 0) return send(res, 400, { error: "at (epoch ms) required" });
+        const cameras = (await client.cameras()).filter(c => !stations || stations.includes(c.station));
+        return send(res, 200, moment({ cameras, wired, store, at, span: Number(url.searchParams.get("span")) || undefined }));
+      }
+
+      // A wired camera's archive for the moment view: which stretch to play, the video of it, and stills.
+      const archive = /^\/api\/wired\/([A-Za-z0-9]+)\/(block|clip\.mp4|frame\.jpg)$/.exec(url.pathname);
+      if (archive) {
+        const [, serial, what] = archive;
+        if (!wired?.has(serial)) return send(res, 404, { error: "not a recorded camera" });
+        if (what === "block") {
+          const block = wired.block(serial, Number(url.searchParams.get("at")));
+          if (!block) return send(res, 404, { error: "nothing recorded" });
+          return send(res, 200, { ...block, url: `api/wired/${serial}/clip.mp4?from=${block.from}&to=${block.to}` });
+        }
+        if (what === "clip.mp4") {
+          const from = Number(url.searchParams.get("from"));
+          const to = Number(url.searchParams.get("to"));
+          if (!(from > 0 && to > from && to - from <= 15 * 60_000)) return send(res, 400, { error: "from/to out of range" });
+          return sendFile(req, res, await cache.range(serial, from, to), "video/mp4", "private, max-age=3600");
+        }
+        const jpeg = await wired.frame(serial, Number(url.searchParams.get("at")), Math.min(Number(url.searchParams.get("w")) || 480, 1280));
+        if (!jpeg) return send(res, 404, { error: "nothing recorded" });
+        res.writeHead(200, { "content-type": "image/jpeg", "content-length": jpeg.length, "cache-control": "private, max-age=86400" });
+        return res.end(jpeg);
       }
 
       const media = /^\/api\/events\/([A-Za-z0-9]+-\d+)\/(clip\.mp4|thumb\.jpg)$/.exec(url.pathname);

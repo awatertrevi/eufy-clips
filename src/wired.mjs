@@ -43,6 +43,9 @@ const PRUNE_INTERVAL_MS = 5 * 60_000;
 // A break shorter than this is ffmpeg reconnecting, not a hole worth reporting.
 const GAP_MS = 60_000;
 const DAY_MS = 86_400_000;
+// Keyframes of recently asked segments, so the moment view's tiles (a still every few seconds, mostly from
+// the same 30 s segment) decode each segment once. A few dozen small JPEGs per entry.
+const FRAME_CACHE_SIZE = 24;
 
 const pad = n => String(n).padStart(2, "0");
 const stamp = date =>
@@ -55,6 +58,15 @@ function segmentStart(file) {
   const [, y, mo, d, h, mi, s] = m.map(Number);
   return new Date(y, mo - 1, d, h, mi, s).getTime();
 }
+
+/** Epoch ms → "YYYY-MM-DD HH:mm:ss" in the service's zone, the format the event index uses. */
+export const localStamp = ms => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+// The moment view plays the archive in blocks on a fixed grid, so a cut can be cached and reused.
+export const BLOCK_MS = 10 * 60_000;
 
 /** The HomeBase and the cameras store local times ("YYYY-MM-DD HH:mm:ss"). */
 export function localTime(text) {
@@ -76,6 +88,7 @@ export class WiredCameras {
   #pruner = null;
   #watchdog = null;
   #stopped = false;
+  #frames = new Map();
 
   constructor(config, log) {
     this.#config = config;
@@ -219,6 +232,20 @@ export class WiredCameras {
    * so a recorder killed at that moment leaves one behind, and concat cannot open it at all.
    */
   #usable(serial, from, to, inside = { from, to }) {
+    return this.#runs(serial, from, to)
+      .map(run => ({
+        segments: run.segments,
+        from: Math.max(run.start, from),
+        to: Math.min(run.end, to),
+        // What the run shows of the event itself: a run holding only the pre-roll is no use.
+        shows: Math.min(run.end, inside.to) - Math.max(run.start, inside.from),
+      }))
+      .filter(run => run.shows >= MIN_CLIP_MS && run.to > run.from)
+      .sort((a, b) => b.shows - a.shows)[0] ?? null;
+  }
+
+  /** Unbroken runs of non-empty segments that overlap [from, to], oldest first, as { start, end, segments }. */
+  #runs(serial, from, to) {
     const overlapping = this.#segments(serial)
       .filter(s => s.end > from && s.start < to)
       .filter(s => {
@@ -238,16 +265,71 @@ export class WiredCameras {
         runs.push({ start: segment.start, end: segment.end, segments: [segment] });
       }
     }
-    return runs
-      .map(run => ({
-        segments: run.segments,
-        from: Math.max(run.start, from),
-        to: Math.min(run.end, to),
-        // What the run shows of the event itself: a run holding only the pre-roll is no use.
-        shows: Math.min(run.end, inside.to) - Math.max(run.start, inside.from),
-      }))
-      .filter(run => run.shows >= MIN_CLIP_MS && run.to > run.from)
-      .sort((a, b) => b.shows - a.shows)[0] ?? null;
+    return runs;
+  }
+
+  /** What the archive has of [from, to] as [start, end] pairs (epoch ms), for drawing it on a timeline. */
+  ranges(serial, from, to) {
+    return this.#runs(serial, from, to)
+      .map(run => [Math.max(run.start, from), Math.min(run.end, to)])
+      .filter(([a, b]) => b - a >= 1000);
+  }
+
+  /**
+   * The playable stretch of the BLOCK_MS block that holds `at`: the run covering `at`, or else the first one
+   * after it, as { from, to }; null when the block has nothing from `at` on. The moment view plays this and
+   * maps its own clock onto the video with `from`.
+   */
+  block(serial, at) {
+    const start = Math.floor(at / BLOCK_MS) * BLOCK_MS;
+    const runs = this.ranges(serial, start, start + BLOCK_MS).filter(([, b]) => b > at);
+    const hit = runs.find(([a, b]) => a <= at && at < b) ?? runs.find(([a]) => a > at);
+    return hit && hit[1] - hit[0] >= MIN_CLIP_MS ? { from: hit[0], to: hit[1] } : null;
+  }
+
+  /** Cut [from, to] out of the archive into `file`; it has to lie in one unbroken run (see block()). */
+  async cutRange(serial, from, to, file) {
+    const span = this.#usable(serial, from, to);
+    if (!span) throw new Error("not recorded: the archive has no video of this time");
+    return this.#cutSpan(span, file);
+  }
+
+  /**
+   * One still from the archive at `at`, scaled down, as a JPEG buffer; null when nothing was recorded then.
+   * It is the last keyframe at or before `at`. Seeking by timestamp is no good here: the cameras' streams
+   * jump in time within a segment ("timestamp discontinuity"), and ffmpeg then lands past the end or
+   * nowhere. Decoding only the keyframes of the one segment is cheap, so take them all and pick by position.
+   */
+  async frame(serial, at, width = 480) {
+    const segment = this.#runs(serial, at, at + 1).flatMap(r => r.segments).find(s => s.start <= at && at < s.end);
+    if (!segment) return null;
+    const key = `${segment.file}@${width}`;
+    let keyframes = this.#frames.get(key);
+    if (!keyframes) {
+      keyframes = await this.#keyframes(segment.file, width);
+      // The segment still being recorded grows; only a finished one is worth keeping.
+      if (Date.now() - segment.end > 60_000) {
+        this.#frames.set(key, keyframes);
+        if (this.#frames.size > FRAME_CACHE_SIZE) this.#frames.delete(this.#frames.keys().next().value);
+      }
+    }
+    const { jpegs, pts } = keyframes;
+    if (!jpegs.length) return null;
+    const offset = (at - segment.start) / 1000;
+    let pick = 0;
+    for (let i = 0; i < Math.min(pts.length, jpegs.length); i++) if (pts[i] - pts[0] <= offset) pick = i;
+    return jpegs[pick];
+  }
+
+  /** Every keyframe of one segment as a scaled JPEG, with its presentation time in seconds. */
+  async #keyframes(file, width) {
+    const { stdout, stderr } = await capture("ffmpeg", [
+      "-nostdin", "-loglevel", "info", "-skip_frame", "nokey", "-i", file,
+      // The cameras send limited-range YUV, which ffmpeg's JPEG encoder refuses; convert to full range first.
+      "-vf", `showinfo,scale=${width}:-2:out_range=full,format=yuvj420p`, "-fps_mode", "passthrough",
+      "-q:v", "6", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1",
+    ]);
+    return { jpegs: splitJpegs(stdout), pts: [...stderr.matchAll(/pts_time:\s*(-?[\d.]+)/g)].map(m => Number(m[1])) };
   }
 
   /**
@@ -261,10 +343,7 @@ export class WiredCameras {
     return this.#usable(event.station, from, Math.max(to, from + MIN_CLIP_MS)) !== null;
   }
 
-  /**
-   * Cut the event's window out of the archive into `file`. Seeking before the input lets ffmpeg copy the
-   * streams instead of re-encoding: it starts at the keyframe before the mark, which only adds a moment.
-   */
+  /** Cut the event's window (with a little pre- and post-roll) out of the archive into `file`. */
   async cut(event, file) {
     const from = localTime(event.start);
     const to = localTime(event.end) ?? from + 30_000;
@@ -277,12 +356,19 @@ export class WiredCameras {
 
     const span = this.#usable(event.station, wantFrom, wantTo, { from, to: Math.max(to, from + MIN_CLIP_MS) });
     if (!span) throw new Error("not recorded: the archive has no video of this event");
-    const { segments } = span;
     if (span.to - span.from < wantTo - wantFrom) {
       const seconds = Math.round((span.to - span.from) / 1000);
       this.#log.warn(`clip ${event.id}: the archive has a gap here, cutting the ${seconds}s it does have`);
     }
+    return this.#cutSpan(span, file);
+  }
 
+  /**
+   * Copy a span of one unbroken run into an MP4. Seeking before the input lets ffmpeg copy the streams instead
+   * of re-encoding: it starts at the keyframe before the mark, which only adds a moment.
+   */
+  async #cutSpan(span, file) {
+    const { segments } = span;
     const tmp = `${file}.tmp`;
     fs.mkdirSync(tmp, { recursive: true });
     try {
@@ -444,6 +530,36 @@ export class WiredCameras {
     }
     return out;
   }
+}
+
+/** Run a command and collect its stdout (a Buffer) and stderr (text). */
+function capture(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const out = [];
+    let stderr = "";
+    child.stdout.on("data", chunk => out.push(chunk));
+    child.stderr.on("data", chunk => (stderr += chunk));
+    child.on("error", reject);
+    child.on("close", code => {
+      if (code !== 0) return reject(new Error(`${command} exited ${code}: ${stderr.slice(-300)}`));
+      resolve({ stdout: Buffer.concat(out), stderr });
+    });
+  });
+}
+
+/** An MJPEG pipe is JPEGs back to back: split at each end-of-image marker followed by a start-of-image one. */
+export function splitJpegs(data) {
+  const out = [];
+  let start = 0;
+  for (let i = 0; i + 3 < data.length; i++) {
+    if (data[i] === 0xff && data[i + 1] === 0xd9 && data[i + 2] === 0xff && data[i + 3] === 0xd8) {
+      out.push(data.subarray(start, i + 2));
+      start = i + 2;
+    }
+  }
+  if (data.length - start > 4) out.push(data.subarray(start));
+  return out;
 }
 
 function run(command, args) {

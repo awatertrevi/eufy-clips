@@ -354,3 +354,42 @@ test("coverage of a camera with nothing recorded is one hole across the whole wi
   wired.stop();
   assert.deepEqual(c, { percent: 0, gaps: 1, longestGapMinutes: 60, lastVideo: null });
 });
+
+test("the moment view gets the archive's stretches, a playable block, a cut of it and stills", { skip: !hasFfmpeg }, async () => {
+  const { dir, wired } = fixture();
+  const starts = archive(dir, 3, 5);
+  assert.ok(starts, "ffmpeg fixture");
+  register(wired);
+  const first = Math.floor(starts[0].getTime() / 1000) * 1000;
+  const ranges = wired.ranges(SERIAL, first - 60_000, first + 60_000);
+  assert.equal(ranges.length, 1);
+  assert.equal(ranges[0][0], first);
+
+  const at = first + 7_000;
+  const block = wired.block(SERIAL, at);
+  assert.ok(block && block.from <= at && at < block.to, JSON.stringify(block));
+  assert.equal(wired.block(SERIAL, first - 3_600_000 * 24), null);
+
+  const out = path.join(dir, "block.mp4");
+  await wired.cutRange(SERIAL, block.from, block.to, out);
+  const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out], { encoding: "utf8" });
+  // The fixture's segments are written in a burst, so the newest one's end (its mtime) runs a little ahead
+  // of its video; the cut holds what the files have.
+  const seconds = Number(probe.stdout.trim());
+  assert.ok(seconds > 8 && seconds <= (block.to - block.from) / 1000 + 1, `duration ${seconds}`);
+
+  const jpeg = await wired.frame(SERIAL, at, 160);
+  assert.ok(jpeg && jpeg[0] === 0xff && jpeg[1] === 0xd8, "a JPEG");
+  assert.equal(await wired.frame(SERIAL, first - 600_000), null);
+  wired.stop();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("an MJPEG pipe splits into its JPEGs", async () => {
+  const { splitJpegs } = await import("../src/wired.mjs");
+  const jpeg = n => Buffer.from([0xff, 0xd8, 0xff, 0xe0, n, n, 0xff, 0xd9]);
+  const parts = splitJpegs(Buffer.concat([jpeg(1), jpeg(2), jpeg(3)]));
+  assert.equal(parts.length, 3);
+  assert.deepEqual([...parts[1]], [...jpeg(2)]);
+  assert.deepEqual(splitJpegs(Buffer.alloc(0)), []);
+});

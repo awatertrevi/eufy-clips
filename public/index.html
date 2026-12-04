@@ -33,7 +33,11 @@
   #status { color: var(--muted); font-size: 12px; margin-left: auto; }
   #filters { position: relative; }
   #picker { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; display: flex; gap: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); max-width: 100%; }
-  #picker .quick { display: flex; flex-direction: column; gap: 2px; min-width: 128px; padding-right: 12px; border-right: 1px solid var(--line); }
+  #picker .quickcol { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding-right: 12px; border-right: 1px solid var(--line); }
+  #picker .quick { display: flex; flex-direction: column; gap: 2px; min-width: 128px; }
+  .goto { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .goto input { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); color-scheme: light dark; max-width: 190px; }
+  .goto .chip { font-size: 13px; padding: 3px 10px; align-self: flex-start; }
   #picker .quick button { text-align: left; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; padding: 7px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
   #picker .quick button:hover { background: var(--line); }
   #picker .quick button[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
@@ -55,7 +59,7 @@
   #picker footer input { font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); color-scheme: light dark; }
   #picker footer .chip { margin-left: auto; font-size: 13px; padding: 3px 12px; }
   #hint { flex-basis: 100%; }
-  @media (max-width: 640px) { .month:first-child { display: none; } .months { justify-content: center; } #picker { right: 0; flex-direction: column; } #picker .quick { flex-direction: row; flex-wrap: wrap; min-width: 0; padding: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--line); } .cal { grid-template-columns: repeat(7, minmax(34px, 1fr)); } .month { flex: 1; } }
+  @media (max-width: 640px) { .month:first-child { display: none; } .months { justify-content: center; } #picker { right: 0; flex-direction: column; } #picker .quickcol { padding: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--line); } #picker .quick { flex-direction: row; flex-wrap: wrap; min-width: 0; } .goto { flex-direction: row; flex-wrap: wrap; align-items: center; } .cal { grid-template-columns: repeat(7, minmax(34px, 1fr)); } .month { flex: 1; } }
   @media (max-width: 520px) { #status { margin-left: 0; width: 100%; } }
   .empty { text-align: center; color: var(--muted); padding: 64px 16px; }
   .empty strong { display: block; color: var(--text); font-size: 15px; margin-bottom: 4px; }
@@ -79,6 +83,52 @@
   dialog #playing { flex: 1; }
   dialog button, dialog a { background: none; border: 0; padding: 0; color: #ddd; font: inherit; cursor: pointer; text-decoration: none; }
   dialog button:hover, dialog a:hover { color: #fff; text-decoration: underline; }
+  /* Moment view: every camera at one point in time, one clock for all. */
+  #moment { max-width: none; max-height: none; width: 100vw; height: 100dvh; margin: 0; border-radius: 0; color: #ddd; }
+  #moment[open] { display: flex; flex-direction: column; }
+  .m-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 13px; }
+  .m-head strong { color: #fff; font-size: 14px; }
+  .m-head #mClose { margin-left: auto; }
+  .m-body { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 14px; }
+  .m-main:focus { outline: none; }
+  .m-main { position: relative; flex: 1; min-width: 0; background: #111; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .m-main video { width: 100%; height: 100%; object-fit: contain; }
+  .m-label { position: absolute; left: 10px; top: 8px; background: rgba(0,0,0,.55); color: #fff; padding: 2px 8px; border-radius: 6px; font-size: 13px; }
+  .m-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #aaa; text-align: center; padding: 16px; line-height: 1.6; }
+  .m-empty button { color: var(--accent); }
+  .m-tiles { width: 230px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  .m-tile { position: relative; flex: none; aspect-ratio: 16 / 9; background: #1b1b1b center / cover no-repeat; border: 2px solid transparent; border-radius: 6px; padding: 0; cursor: pointer; text-align: left; overflow: hidden; }
+  .m-tile:hover { border-color: #555; text-decoration: none !important; }
+  .m-tile .n { position: absolute; left: 6px; top: 4px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; }
+  .m-tile .s { position: absolute; left: 6px; right: 6px; bottom: 4px; font-size: 11px; color: #bbb; text-shadow: 0 1px 2px #000; }
+  .m-tile .s b { color: var(--accent); font-weight: 600; }
+  .m-bar { padding: 10px 14px 14px; }
+  .m-controls { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; font-size: 13px; }
+  .m-controls #mTime { color: #fff; font-variant-numeric: tabular-nums; font-size: 15px; min-width: 76px; }
+  .m-controls #mPlay { font-size: 16px; width: 24px; }
+  .m-controls #mRate { margin-left: auto; }
+  .m-timeline { position: relative; user-select: none; touch-action: none; cursor: pointer; }
+  .m-axis, .m-lane { display: grid; grid-template-columns: 96px 1fr; align-items: center; }
+  .m-axis .t { position: relative; height: 16px; font-size: 10px; color: #888; }
+  .m-axis .t span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .m-lane { height: 18px; font-size: 11px; color: #aaa; }
+  .m-lane .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+  .m-lane.on .l { color: #fff; font-weight: 600; }
+  .m-lane .t { position: relative; height: 8px; background: #222; border-radius: 4px; }
+  .m-lane .r { position: absolute; top: 0; bottom: 0; background: #3c7d4a; border-radius: 4px; }
+  .m-lane .e { position: absolute; top: -3px; bottom: -3px; min-width: 3px; background: var(--accent); border-radius: 2px; }
+  .m-head .hint { color: #888; }
+  #mPlayhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; margin-left: -1px; }
+  /* Phone: the big camera, then the clock and lanes, then the other cameras two by two below. */
+  @media (max-width: 720px) {
+    .m-body { display: contents; }
+    .m-main { flex: none; aspect-ratio: 16 / 9; margin: 0 14px; order: 1; }
+    .m-bar { order: 2; }
+    .m-tiles { order: 3; flex: 1; min-height: 0; width: auto; display: grid; grid-template-columns: 1fr 1fr; align-content: start; padding: 0 14px 14px; }
+    .m-head { order: 0; }
+    .m-axis, .m-lane { grid-template-columns: 64px 1fr; }
+    .m-head .hint { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -93,7 +143,14 @@
     <button type="button" class="link" id="clear" hidden>Clear</button>
     <input type="hidden" id="from"><input type="hidden" id="to">
     <div id="picker" role="dialog" aria-label="Period" hidden>
-      <div class="quick" id="periods" role="radiogroup" aria-label="Quick choices"></div>
+      <div class="quickcol">
+        <div class="quick" id="periods" role="radiogroup" aria-label="Quick choices"></div>
+        <form class="goto" id="goto">
+          <label for="gotoAt">All cameras at a moment</label>
+          <input type="datetime-local" id="gotoAt" step="1" required>
+          <button type="submit" class="chip">Show</button>
+        </form>
+      </div>
       <div class="calpane">
         <div class="nav"><button type="button" id="prev" aria-label="Previous month">‹</button><button type="button" id="next" aria-label="Next month">›</button></div>
         <div class="months" id="months"></div>
@@ -120,7 +177,24 @@
 </main>
 <dialog id="player">
   <video controls autoplay playsinline></video>
-  <p><span id="playing"></span><a id="download" hidden>Download</a><button id="close">Close</button></p>
+  <p><span id="playing"></span><button id="allCams" hidden>All cameras at this moment</button><a id="download" hidden>Download</a><button id="close">Close</button></p>
+</dialog>
+<dialog id="moment" aria-label="All cameras at one moment">
+  <div class="m-head"><strong id="mTitle">All cameras</strong><span class="hint">Space play/pause · ←/→ 5 s · Shift 30 s · click a tile to enlarge</span><button id="mClose">Close</button></div>
+  <div class="m-body">
+    <div class="m-main" id="mMain" tabindex="-1"><video id="mVideo" playsinline preload="auto"></video><div class="m-empty" id="mEmpty" hidden></div><span class="m-label" id="mName"></span></div>
+    <div class="m-tiles" id="mTiles"></div>
+  </div>
+  <div class="m-bar">
+    <div class="m-controls">
+      <button id="mBack" aria-label="Back 30 seconds">−30 s</button>
+      <button id="mPlay" aria-label="Play">▶</button>
+      <button id="mFwd" aria-label="Forward 30 seconds">+30 s</button>
+      <span id="mTime"></span>
+      <button id="mRate" aria-label="Speed">1×</button>
+    </div>
+    <div class="m-timeline" id="mTimeline"></div>
+  </div>
 </dialog>
 <script>
 const $ = id => document.getElementById(id);
@@ -269,6 +343,7 @@ async function load(reset) {
 function play(e, n) {
   const video = $("player").querySelector("video");
   $("download").hidden = true;
+  $("allCams").hidden = true;
   if (e.playable === false) {
     $("playing").textContent = `${n[e.device] ?? e.device} · ${e.start} · no clip: this event is older than the local recording`;
     video.removeAttribute("src");
@@ -276,6 +351,8 @@ function play(e, n) {
     $("player").showModal();
     return;
   }
+  $("allCams").hidden = false;
+  $("allCams").onclick = () => { $("player").close(); openMoment(new Date(e.start.replace(" ", "T")).getTime(), n[e.device]); };
   $("playing").textContent = `${n[e.device] ?? e.device} · ${e.start} · loading…`;
   video.src = withToken(`api/events/${e.id}/clip.mp4`);
   // Offered once the clip plays, so the download comes from the cache instead of starting a second fetch.
@@ -352,6 +429,11 @@ function openPicker() {
   $("toTime").value = to ? to.slice(11, 16) : "23:59";
   const anchor = new Date(`${pick.end ?? day(0)}T12:00`);
   view = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  // "All cameras at a moment" starts at the beginning of a custom range, or five minutes ago.
+  if (!$("gotoAt").value) {
+    const d = period === "custom" && from ? new Date(from) : new Date(Date.now() - 5 * 60_000);
+    $("gotoAt").value = `${iso(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+  }
   $("picker").hidden = false;
   $("dateBtn").setAttribute("aria-expanded", "true");
   renderPicker();
@@ -465,6 +547,252 @@ renderPeriods();
   await load(true);
   setInterval(status, 15000);
 })();
+
+// ---- Moment view: every camera around one point in time ----------------------------------------------
+// One clock drives everything. Only the big camera plays video; the others show a still of the same second,
+// refreshed every few seconds while playing, which keeps the Pi's wifi from carrying several streams at once.
+const M = { data: null, t: 0, main: "", playing: false, rate: 1, src: null, loading: 0, last: 0, raf: 0, tilesAt: 0, fetching: false };
+const clock = t => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const hm = t => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const mCam = name => M.data?.cameras.find(c => c.name === name);
+const covers = (c, t) => c.wired ? c.ranges.some(([a, b]) => a <= t && t < b) : c.events.some(e => e.start <= t && t < Math.max(e.end, e.start + 3000));
+const nextEvent = (c, t) => c.events.find(e => e.start > t);
+
+async function fetchMoment(at) {
+  M.fetching = true;
+  try { M.data = await api(`api/moment?at=${Math.round(at)}`); } finally { M.fetching = false; }
+  if (!mCam(M.main)) M.main = (M.data.cameras.find(c => c.wired) ?? M.data.cameras[0])?.name ?? "";
+  renderTimeline();
+}
+
+async function openMoment(at, name) {
+  M.t = at; M.main = name ?? ""; M.src = null; M.playing = false; M.rate = 1;
+  $("mRate").textContent = "1×";
+  $("moment").showModal();
+  // Focus the picture, not the first button: Space should pause, not close the view.
+  $("mMain").focus();
+  $("mTitle").textContent = "All cameras";
+  $("mTime").textContent = clock(at);
+  try { await fetchMoment(at); } catch (error) { $("mEmpty").hidden = false; $("mEmpty").textContent = `Could not load (${error.message})`; return; }
+  setMain(M.main);
+  setPlaying(true);
+  cancelAnimationFrame(M.raf);
+  M.last = performance.now();
+  M.raf = requestAnimationFrame(tick);
+}
+
+function setMain(name) {
+  M.main = name;
+  M.src = null;
+  $("mName").textContent = name;
+  for (const lane of $("mTimeline").querySelectorAll(".m-lane")) lane.classList.toggle("on", lane.dataset.name === name);
+  loadMain();
+  renderTiles(true);
+}
+
+/** Point the big video at what the main camera has at the clock's time, or say what it has nearby. */
+async function loadMain() {
+  const cam = mCam(M.main);
+  const video = $("mVideo");
+  if (!cam) return;
+  const token = ++M.loading;
+  let src = null;
+  if (cam.wired) {
+    if (covers(cam, M.t)) {
+      const block = await api(`api/wired/${cam.serial}/block?at=${Math.round(M.t)}`).catch(() => null);
+      if (block && block.from <= M.t + 1000) src = { from: block.from, to: block.to, url: block.url };
+    }
+  } else {
+    const e = cam.events.find(e => e.start <= M.t && M.t < Math.max(e.end, e.start + 3000));
+    if (e) src = { from: e.start, to: Math.max(e.end, e.start + 3000), url: `api/events/${e.id}/clip.mp4` };
+  }
+  if (token !== M.loading) return;
+  M.src = src;
+  video.hidden = !src;
+  if (!src) {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    const next = nextEvent(cam, M.t) ?? (cam.wired ? null : undefined);
+    const nextRange = cam.wired ? cam.ranges.find(([a]) => a > M.t) : null;
+    const jump = nextRange ? nextRange[0] : next?.start;
+    $("mEmpty").innerHTML = `Nothing recorded at ${esc(clock(M.t))}` + (jump ? `<br><button type="button" id="mJump">${cam.wired ? "Video again" : "Event"} at ${esc(hm(jump))} →</button>` : "");
+    $("mEmpty").hidden = false;
+    if (jump) $("mJump").onclick = () => seek(jump);
+    return;
+  }
+  $("mEmpty").hidden = true;
+  video.src = withToken(src.url);
+  video.playbackRate = M.rate;
+  video.onloadedmetadata = () => {
+    if (token !== M.loading) return;
+    video.currentTime = Math.max(0, (M.t - src.from) / 1000);
+    video.playbackRate = M.rate;
+    if (M.playing) video.play().catch(() => {});
+  };
+}
+
+function setPlaying(on) {
+  M.playing = on;
+  $("mPlay").textContent = on ? "❚❚" : "▶";
+  $("mPlay").setAttribute("aria-label", on ? "Pause" : "Play");
+  const video = $("mVideo");
+  if (M.src) on ? video.play().catch(() => {}) : video.pause();
+}
+
+function seek(t) {
+  M.t = t;
+  const video = $("mVideo");
+  if (M.src && t >= M.src.from && t < M.src.to && video.readyState >= 1) video.currentTime = (t - M.src.from) / 1000;
+  else loadMain();
+  renderTiles(true);
+  if (!M.fetching && (t < M.data.from + 30_000 || t > M.data.to - 30_000)) fetchMoment(t).then(() => renderTiles(true));
+}
+
+/** The clock: follows the video while it plays, otherwise runs on its own. */
+function tick(now) {
+  if (!$("moment").open) return;
+  const dt = now - M.last;
+  M.last = now;
+  const video = $("mVideo");
+  if (M.playing) {
+    if (M.src && !video.paused && video.readyState >= 2) M.t = M.src.from + video.currentTime * 1000;
+    else if (!M.src || video.readyState >= 2 || video.ended) M.t += dt * M.rate;
+    // Past the end of what is playing: on to the next block or event, or to "nothing recorded".
+    if (M.src && (M.t >= M.src.to - 150 || video.ended)) { M.src = null; loadMain(); }
+    else if (!M.src && covers(mCam(M.main) ?? { ranges: [], events: [] }, M.t) && now - (tick.retry ?? 0) > 1000) { tick.retry = now; loadMain(); }
+    if (now - M.tilesAt > 4000) renderTiles();
+    if (!M.fetching && M.t > M.data.to - 30_000) fetchMoment(M.t);
+  }
+  $("mTime").textContent = clock(M.t);
+  const span = M.data.to - M.data.from;
+  $("mPlayhead") && ($("mPlayhead").style.left = `calc(var(--lab) + (100% - var(--lab)) * ${Math.min(1, Math.max(0, (M.t - M.data.from) / span))})`);
+  M.raf = requestAnimationFrame(tick);
+}
+
+/** The other cameras as tiles: a still of the same second, or what they have nearby. */
+function renderTiles(now) {
+  if (!M.data) return;
+  M.tilesAt = performance.now();
+  const box = $("mTiles");
+  const at = Math.round(M.t / 1000) * 1000;
+  const cams = M.data.cameras.filter(c => c.name !== M.main);
+  if (box.children.length !== cams.length || [...box.children].some((t, i) => t.dataset.name !== cams[i].name)) {
+    box.replaceChildren(...cams.map(c => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "m-tile";
+      b.dataset.name = c.name;
+      b.innerHTML = `<span class="n">${esc(c.name)}</span><span class="s"></span>`;
+      b.onclick = () => setMain(c.name);
+      return b;
+    }));
+  }
+  for (const tile of box.children) {
+    const c = mCam(tile.dataset.name);
+    const status = tile.querySelector(".s");
+    let still = null;
+    if (c.wired && covers(c, at)) {
+      still = withToken(`api/wired/${c.serial}/frame.jpg?at=${at}&w=320`);
+      status.textContent = "";
+    } else if (!c.wired && covers(c, at)) {
+      const e = c.events.find(e => e.start <= at && at < Math.max(e.end, e.start + 3000));
+      still = withToken(`api/events/${e.id}/thumb.jpg?v=2`);
+      status.innerHTML = `<b>● ${esc(e.detections.join(", ") || "motion")}</b>`;
+    } else {
+      const next = c.wired ? c.ranges.find(([a]) => a > at)?.[0] : nextEvent(c, at)?.start;
+      status.textContent = next ? `nothing now · ${c.wired ? "video" : "event"} at ${hm(next)}` : "nothing recorded now";
+      tile.style.backgroundImage = "";
+    }
+    // Swap only once the new still has loaded, so a tile never flashes empty while the clock runs.
+    if (still && tile.dataset.still !== still) {
+      tile.dataset.still = still;
+      const img = new Image();
+      img.onload = () => { if (tile.dataset.still === still) tile.style.backgroundImage = `url("${still}")`; };
+      img.src = still;
+    }
+  }
+}
+
+/** One lane per camera under a shared axis: green where a wired camera has video, blue marks for events. */
+function renderTimeline() {
+  const { from, to, cameras } = M.data;
+  const span = to - from;
+  const pct = t => `${(Math.min(Math.max(t, from), to) - from) / span * 100}%`;
+  const box = $("mTimeline");
+  box.style.setProperty("--lab", matchMedia("(max-width: 720px)").matches ? "64px" : "96px");
+  const axis = document.createElement("div");
+  axis.className = "m-axis";
+  const ticks = [];
+  for (let m = Math.ceil(from / 60_000) * 60_000; m <= to; m += 60_000) {
+    // Every other minute, and none so close to an edge that its label would hang outside the track.
+    const at = (m - from) / span;
+    if (new Date(m).getMinutes() % 2 === 0 && at > 0.04 && at < 0.96) ticks.push(`<span style="left:${pct(m)}">${esc(hm(m))}</span>`);
+  }
+  axis.innerHTML = `<span></span><div class="t">${ticks.join("")}</div>`;
+  const lanes = cameras.map(c => {
+    const lane = document.createElement("div");
+    lane.className = "m-lane" + (c.name === M.main ? " on" : "");
+    lane.dataset.name = c.name;
+    const marks = c.wired
+      ? c.ranges.map(([a, b]) => `<i class="r" style="left:${pct(a)};width:calc(${pct(b)} - ${pct(a)})"></i>`)
+      : c.events.map(e => `<i class="e" style="left:${pct(e.start)};width:calc(${pct(Math.max(e.end, e.start + 1000))} - ${pct(e.start)})" title="${esc(hm(e.start))}"></i>`);
+    lane.innerHTML = `<span class="l">${esc(c.name)}</span><div class="t">${marks.join("")}</div>`;
+    return lane;
+  });
+  const head = document.createElement("div");
+  head.id = "mPlayhead";
+  box.replaceChildren(axis, ...lanes, head);
+}
+
+// Click or drag anywhere on the tracks to move the clock; a lane's name makes that camera the big one.
+let dragging = false;
+const timeAt = x => {
+  const box = $("mTimeline").getBoundingClientRect();
+  const lab = parseFloat(getComputedStyle($("mTimeline")).getPropertyValue("--lab"));
+  const f = (x - box.left - lab) / (box.width - lab);
+  return M.data.from + Math.min(1, Math.max(0, f)) * (M.data.to - M.data.from);
+};
+$("mTimeline").addEventListener("pointerdown", e => {
+  const label = e.target.closest(".l");
+  if (label) return setMain(label.parentElement.dataset.name);
+  dragging = true;
+  $("mTimeline").setPointerCapture(e.pointerId);
+  seek(timeAt(e.clientX));
+});
+$("mTimeline").addEventListener("pointermove", e => { if (dragging) { M.t = timeAt(e.clientX); $("mTime").textContent = clock(M.t); } });
+$("mTimeline").addEventListener("pointerup", e => { if (dragging) { dragging = false; seek(timeAt(e.clientX)); } });
+
+$("mPlay").onclick = () => setPlaying(!M.playing);
+$("mBack").onclick = () => seek(M.t - 30_000);
+$("mFwd").onclick = () => seek(M.t + 30_000);
+$("mRate").onclick = () => {
+  M.rate = M.rate === 1 ? 2 : M.rate === 2 ? 4 : 1;
+  $("mRate").textContent = `${M.rate}×`;
+  $("mVideo").playbackRate = M.rate;
+};
+$("mClose").onclick = () => $("moment").close();
+$("moment").onclose = () => {
+  cancelAnimationFrame(M.raf);
+  const v = $("mVideo");
+  v.pause(); v.removeAttribute("src"); v.load();
+  M.loading++;
+};
+$("moment").addEventListener("keydown", e => {
+  if (e.target.closest("input")) return;
+  const step = e.shiftKey ? 30_000 : 5_000;
+  if (e.key === " ") { e.preventDefault(); setPlaying(!M.playing); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); seek(M.t - step); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); seek(M.t + step); }
+});
+
+$("goto").onsubmit = e => {
+  e.preventDefault();
+  const at = new Date($("gotoAt").value).getTime();
+  if (!Number.isFinite(at)) return;
+  closePicker();
+  openMoment(at, device ? cameras.find(c => c.serial === device)?.name : undefined);
+};
 </script>
 </body>
 </html>
