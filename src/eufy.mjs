@@ -9,6 +9,10 @@ const CMD_SET_PAYLOAD = 1350;
 const CMD_DATABASE = 1306;
 const CMD_DATABASE_QUERY_LOCAL = 10017;
 const BINARY = 3;
+// eufy-security-client's return code for a command that sat in the send queue past its maximum age.
+const ERROR_CONNECT_TIMEOUT = -134;
+// How often a stuck session may be torn down; one stuck queue ages out hundreds of commands in a burst.
+const STUCK_RESET_INTERVAL_MS = 120_000;
 
 /**
  * Fold the devices into one entry per name, keeping every member's serial. `serial` is what the UI
@@ -40,6 +44,7 @@ export class EufyClient extends EventEmitter {
   #download = null;
   #tasks = [];
   #busy = false;
+  #stuckResets = new Map();
 
   constructor(config, log) {
     super();
@@ -78,6 +83,13 @@ export class EufyClient extends EventEmitter {
     this.#eufy.on("station image download", (station, file, image) => {
       const pending = this.#pendingImages.get(file);
       if (pending) pending.resolve(image?.data);
+    });
+    // A session can stay "connected" while the station stops acknowledging anything: every later command
+    // then waits in the library's send queue until it ages out, hours later, and nothing (also not
+    // switching a wired camera's RTSP back on) gets through. An aged-out command is the sign; closing the
+    // session clears the queue, and the next request connects afresh.
+    this.#eufy.on("station command result", (station, result) => {
+      if (result?.return_code === ERROR_CONNECT_TIMEOUT) this.#unstick(station);
     });
     this.#eufy.on("station download finish", station => {
       if (this.#download?.station === station.getSerial()) this.#download.finish();
@@ -186,6 +198,15 @@ export class EufyClient extends EventEmitter {
       }
     }
     return station;
+  }
+
+  #unstick(station) {
+    const serial = station.getSerial();
+    const last = this.#stuckResets.get(serial) ?? 0;
+    if (Date.now() - last < STUCK_RESET_INTERVAL_MS) return;
+    this.#stuckResets.set(serial, Date.now());
+    this.#log.warn(`eufy: ${serial} stopped answering over P2P (commands aged out); reconnecting`);
+    this.#resetSession(station);
   }
 
   async #resetSession(station) {
