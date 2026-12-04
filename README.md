@@ -168,7 +168,7 @@ All endpoints except `/healthz` need `?token=` (or the cookie set from it).
 | `POST /api/2fa` `{code}` / `POST /api/captcha` `{answer}` | finish an Eufy login |
 | `GET /api/cameras?station=` | cameras on the configured HomeBases |
 | `GET /api/events?station=&device=&from=&to=&before=&limit=` | newest-first event list; `from`/`to` are inclusive, in the cameras' local time (`2026-12-03T19:30`, or a bare date for the whole day) |
-| `GET /api/events/:id/thumb.jpg` / `clip.mp4` | fetched from the HomeBase on first request, then cached (Range supported) |
+| `GET /api/events/:id/thumb.jpg` / `clip.mp4` | fetched from the HomeBase on first request, then cached (Range supported); `?download=1` serves it as a file to save |
 | `POST /api/sync` | sync now |
 
 ## Development

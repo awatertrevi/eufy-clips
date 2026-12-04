@@ -41,8 +41,10 @@
   dialog { padding: 0; border: 0; border-radius: 10px; background: #000; max-width: min(96vw, 1100px); width: 100%; }
   dialog::backdrop { background: rgba(0, 0, 0, .7); }
   dialog video { width: 100%; display: block; }
-  dialog p { margin: 0; padding: 8px 12px; color: #ddd; font-size: 13px; display: flex; justify-content: space-between; }
-  dialog button { background: none; border: 0; color: #ddd; font: inherit; cursor: pointer; }
+  dialog p { margin: 0; padding: 8px 12px; color: #ddd; font-size: 13px; display: flex; gap: 16px; align-items: center; }
+  dialog #playing { flex: 1; }
+  dialog button, dialog a { background: none; border: 0; padding: 0; color: #ddd; font: inherit; cursor: pointer; text-decoration: none; }
+  dialog button:hover, dialog a:hover { color: #fff; text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -70,7 +72,7 @@
 </main>
 <dialog id="player">
   <video controls autoplay playsinline></video>
-  <p><span id="playing"></span><button id="close">Close</button></p>
+  <p><span id="playing"></span><a id="download" hidden>Download</a><button id="close">Close</button></p>
 </dialog>
 <script>
 const $ = id => document.getElementById(id);
@@ -175,6 +177,7 @@ async function load(reset) {
 
 function play(e, n) {
   const video = $("player").querySelector("video");
+  $("download").hidden = true;
   if (e.playable === false) {
     $("playing").textContent = `${n[e.device] ?? e.device} · ${e.start} · no clip: this event is older than the local recording`;
     video.removeAttribute("src");
@@ -184,7 +187,13 @@ function play(e, n) {
   }
   $("playing").textContent = `${n[e.device] ?? e.device} · ${e.start} · loading…`;
   video.src = withToken(`api/events/${e.id}/clip.mp4`);
-  video.oncanplay = () => { $("playing").textContent = `${n[e.device] ?? e.device} · ${e.start}`; };
+  // Offered once the clip plays, so the download comes from the cache instead of starting a second fetch.
+  video.oncanplay = () => {
+    $("playing").textContent = `${n[e.device] ?? e.device} · ${e.start}`;
+    $("download").href = withToken(`api/events/${e.id}/clip.mp4?download=1`);
+    $("download").download = `${n[e.device] ?? e.device} ${e.start.replace(/:/g, ".")}.mp4`;
+    $("download").hidden = false;
+  };
   video.onerror = () => { $("playing").textContent = `${n[e.device] ?? e.device} · ${e.start} · could not load clip`; };
   $("player").showModal();
 }
