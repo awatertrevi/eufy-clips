@@ -130,8 +130,12 @@ const lazy = new IntersectionObserver(entries => {
   }
 }, { rootMargin: "200px" });
 
+// Every filter change starts a new generation. An answer that arrives after the filter changed again
+// is dropped; otherwise events of the previous filter would be appended to the new list.
+let generation = 0;
 async function load(reset) {
-  if (reset) { $("days").replaceChildren(); oldest = null; }
+  if (reset) { generation++; $("days").replaceChildren(); oldest = null; $("more").hidden = true; }
+  const mine = generation;
   const params = new URLSearchParams({ limit: "60" });
   if (device) params.set("device", device);
   if (oldest) params.set("before", oldest);
@@ -139,6 +143,7 @@ async function load(reset) {
   if ($("from").value) params.set("from", $("from").value);
   if ($("to").value) params.set("to", $("to").value);
   const events = await api(`api/events?${params}`);
+  if (mine !== generation) return;
   const n = names();
   for (const e of events) {
     const date = e.start.slice(0, 10);
