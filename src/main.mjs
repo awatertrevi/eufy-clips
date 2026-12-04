@@ -87,6 +87,8 @@ client.on("state", async state => {
   try {
     wired.start(await client.wiredCameras());
     retention.run();
+    // Now the wired cameras are known, their coverage sensors can be set without waiting five minutes.
+    homeAssistant.push();
   } catch (error) {
     log.warn(`wired: ${error.message}`);
   }
