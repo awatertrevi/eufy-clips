@@ -8,6 +8,7 @@ has stored on its own storage. Eufy Clips reads the HomeBase's event database ov
 app uses, downloads a clip when you press play, decrypts it and serves it as a normal MP4.
 
 - Timeline of events per day with thumbnails and detection type (person, motion, …), filterable per camera
+  and on a date and time range
 - Clips of the last 7 days are prefetched in the background and play instantly; older clips are fetched on demand
   (typically 7–25 s the first time, instant from the cache afterwards)
 - Several HomeBases (also in different houses) in one service, with a per-HomeBase view
@@ -166,7 +167,7 @@ All endpoints except `/healthz` need `?token=` (or the cookie set from it).
 | `GET /api/status` | session state (`connected`, `needs-2fa`, …), last sync, event counts |
 | `POST /api/2fa` `{code}` / `POST /api/captcha` `{answer}` | finish an Eufy login |
 | `GET /api/cameras?station=` | cameras on the configured HomeBases |
-| `GET /api/events?station=&device=&before=&limit=` | newest-first event list |
+| `GET /api/events?station=&device=&from=&to=&before=&limit=` | newest-first event list; `from`/`to` are inclusive, in the cameras' local time (`2026-12-03T19:30`, or a bare date for the whole day) |
 | `GET /api/events/:id/thumb.jpg` / `clip.mp4` | fetched from the HomeBase on first request, then cached (Range supported) |
 | `POST /api/sync` | sync now |
 

@@ -26,6 +26,17 @@ export function toEvent(row, pictures = []) {
   };
 }
 
+/**
+ * Normalise a time bound from the UI ("2026-12-03T19:48" or with seconds, T or space) to the format of
+ * event.start, so bounds compare as strings. A bound without seconds covers its whole minute: pass "59"
+ * for an upper bound. Returns undefined for anything else.
+ */
+export function timeBound(value, seconds = "00") {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::(\d{2}))?)?$/.exec(value ?? "");
+  if (!m) return undefined;
+  return `${m[1]} ${m[2] ?? (seconds === "59" ? "23:59" : "00:00")}:${m[3] ?? seconds}`;
+}
+
 export class EventStore {
   #file;
   #events = new Map();
@@ -65,9 +76,10 @@ export class EventStore {
     return this.#events.get(id);
   }
 
-  list({ stations, devices, before, limit = 100 } = {}) {
+  /** `from` and `to` are inclusive and in the format of event.start (see timeBound). */
+  list({ stations, devices, before, from, to, limit = 100 } = {}) {
     return [...this.#events.values()]
-      .filter(e => (!stations || stations.includes(e.station)) && (!devices || devices.includes(e.device)) && (!before || e.start < before))
+      .filter(e => (!stations || stations.includes(e.station)) && (!devices || devices.includes(e.device)) && (!before || e.start < before) && (!from || e.start >= from) && (!to || e.start <= to))
       .sort((a, b) => (a.start < b.start ? 1 : -1))
       .slice(0, limit);
   }

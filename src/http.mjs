@@ -4,6 +4,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { timingSafeEqual } from "node:crypto";
+import { timeBound } from "./store.mjs";
 
 const PUBLIC = path.join(import.meta.dirname, "..", "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -51,6 +52,9 @@ export function startHttp({ client, store, cache, sync, wired, config, log }) {
           // One camera entry can cover several devices (same name = merged), comma separated.
           devices: url.searchParams.get("device")?.split(",").filter(Boolean) || undefined,
           before: url.searchParams.get("before") || undefined,
+          // Wall-clock time of the cameras, like event.start; both ends inclusive.
+          from: timeBound(url.searchParams.get("from")),
+          to: timeBound(url.searchParams.get("to"), "59"),
           limit: Math.min(Number(url.searchParams.get("limit")) || 60, 500),
         });
         return send(res, 200, events.map(e => ({ ...e, cached: cache.has(e), playable: cache.playable(e) })));
