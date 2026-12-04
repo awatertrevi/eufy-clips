@@ -7,8 +7,9 @@ Existing Home Assistant integrations can show live video and the latest event im
 has stored on its own storage. Eufy Clips reads the HomeBase's event database over the same P2P connection the Eufy
 app uses, downloads a clip when you press play, decrypts it and serves it as a normal MP4.
 
-- Timeline of events per day with thumbnails and detection type (person, motion, …), filterable per camera
-  and per period (today, yesterday, last 7 days, or a range picked on a calendar with optional times)
+- Timeline of events per day with thumbnails and detection type (person, motion, …), filterable per camera,
+  per period (today, yesterday, last 7 days, or a range picked on a calendar with optional times) and per kind of
+  detection (only the kinds your cameras actually report are offered)
 - Clips of the last 7 days are prefetched in the background and play instantly; older clips are fetched on demand
   (typically 7–25 s the first time, instant from the cache afterwards)
 - Several HomeBases (also in different houses) in one service, with a per-HomeBase view
@@ -173,6 +174,8 @@ views:
 ```
 
 - `station=` (comma-separated serials) limits the view to one HomeBase, handy when one service serves several houses.
+- `detection=person` (comma-separated) preselects kinds of detection, `from=`/`to=` a period (`2026-12-03` or
+  `2026-12-03T19:30`), e.g. for a link from a notification.
 - The token is passed on every request because, inside the Home Assistant iframe, the cookie is third-party and
   browsers do not send it.
 - If you open Home Assistant over https (e.g. Nabu Casa), the iframe must be https too. A Cloudflare Tunnel is an
@@ -186,10 +189,10 @@ All endpoints except `/healthz` need `?token=` (or the cookie set from it).
 | Path | |
 | --- | --- |
 | `GET /` | UI |
-| `GET /api/status` | session state (`connected`, `needs-2fa`, …), last sync, event counts, per store (`clips`, `recordings`) the files, bytes, oldest recording and free disk space |
+| `GET /api/status` | session state (`connected`, `needs-2fa`, …), last sync, event counts per camera and per detection kind, per store (`clips`, `recordings`) the files, bytes, oldest recording and free disk space |
 | `POST /api/2fa` `{code}` / `POST /api/captcha` `{answer}` | finish an Eufy login |
 | `GET /api/cameras?station=` | cameras on the configured HomeBases |
-| `GET /api/events?station=&device=&from=&to=&before=&limit=` | newest-first event list; `from`/`to` are inclusive, in the cameras' local time (`2026-12-03T19:30`, or a bare date for the whole day) |
+| `GET /api/events?station=&device=&detection=&from=&to=&before=&limit=` | newest-first event list; `detection=person,vehicle` keeps events with any of those (`motion` = no AI detection); `from`/`to` are inclusive, in the cameras' local time (`2026-12-03T19:30`, or a bare date for the whole day) |
 | `GET /api/events/:id/thumb.jpg` / `clip.mp4` | fetched from the HomeBase on first request, then cached (Range supported); `?download=1` serves it as a file to save |
 | `POST /api/sync` | sync now |
 

@@ -18,6 +18,11 @@
   #filters { margin-top: 8px; }
   #periods .chip { font-size: 13px; padding: 3px 10px; }
   #periods .chip.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+  #kinds { padding-left: 10px; border-left: 1px solid var(--line); }
+  #kinds .chip { font-size: 13px; padding: 3px 10px; }
+  #kinds .chip.on { background: color-mix(in srgb, var(--accent) 16%, var(--card)); border-color: var(--accent); color: var(--text); }
+  #kinds .chip.on::before { content: "✓ "; color: var(--accent); }
+  @media (max-width: 520px) { #kinds { padding-left: 0; border-left: 0; } }
   .chip:focus-visible, #picker button:focus-visible, #picker input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   #status { color: var(--muted); font-size: 12px; margin-left: auto; }
   #filters { position: relative; }
@@ -71,6 +76,7 @@
   <div class="row" id="cameras"></div>
   <div class="row" id="filters">
     <div class="row" id="periods"></div>
+    <div class="row" id="kinds" role="group" aria-label="Detection" hidden></div>
     <input type="hidden" id="from"><input type="hidden" id="to">
     <div id="picker" hidden>
       <div class="nav"><button type="button" id="prev" aria-label="Previous month">‹</button><button type="button" id="next" aria-label="Next month">›</button></div>
@@ -114,6 +120,10 @@ const withToken = path => {
 };
 const api = path => fetch(withToken(path), { credentials: "same-origin" }).then(r => r.ok ? r.json() : Promise.reject(new Error(r.status)));
 let cameras = [], device = "", oldest = null;
+// Detection kinds to show (none selected = all). "motion" is an event without an AI detection.
+const KINDS = [["person", "Person"], ["vehicle", "Vehicle"], ["pet", "Pet"], ["crying", "Crying"], ["sound", "Sound"], ["motion", "Motion only"]];
+let kinds = new Set((new URLSearchParams(location.search).get("detection") || "").split(",").filter(Boolean));
+let kindCounts = {};
 // A camera entry can cover several devices; every member maps to the entry's name.
 const names = () => Object.fromEntries(cameras.flatMap(c => (c.members ?? [c.serial]).map(m => [m, c.name])));
 
@@ -128,6 +138,10 @@ async function status() {
   const disk = stored[0]?.[1].disk;
   $("status").title = stored.map(([name, v]) => `${name}: ${v.files} files, ${(v.bytes / 1e9).toFixed(1)} GB, oldest ${day(v.oldest)}`)
     .concat(disk ? [`disk: ${(disk.freeBytes / 1e9).toFixed(1)} of ${(disk.totalBytes / 1e9).toFixed(0)} GB free (keeps ${(disk.minFreeBytes / 1e9).toFixed(1)} GB free)`] : []).join("\n");
+  // Only re-render when the kinds on offer change, so a poll never disturbs a chip being clicked.
+  const offered = Object.keys(s.detections ?? {}).sort().join();
+  kindCounts = s.detections ?? {};
+  if (offered !== Object.keys(renderKinds.shown ?? {}).sort().join()) renderKinds();
   const needs = s.eufy === "needs-2fa" || s.eufy === "needs-captcha";
   $("auth").style.display = needs ? "flex" : "none";
   $("authLabel").textContent = s.eufy === "needs-captcha" ? "Captcha:" : "Eufy verification code:";
@@ -155,6 +169,25 @@ function renderCameras() {
   }));
 }
 
+/** Chips for the kinds that occur, in a fixed order; hidden when there is nothing to choose between. */
+function renderKinds() {
+  renderKinds.shown = { ...kindCounts };
+  const offered = KINDS.filter(([key]) => kindCounts[key]).concat(
+    Object.keys(kindCounts).filter(k => !KINDS.some(([key]) => key === k)).map(k => [k, k[0].toUpperCase() + k.slice(1)]));
+  // A kind chosen in the address that no event has would hide everything without a chip to undo it.
+  for (const k of kinds) if (!kindCounts[k] && Object.keys(kindCounts).length) kinds.delete(k);
+  $("kinds").hidden = offered.length < 2;
+  $("kinds").replaceChildren(...offered.map(([key, label]) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (kinds.has(key) ? " on" : "");
+    b.textContent = label;
+    b.setAttribute("aria-pressed", kinds.has(key));
+    b.title = `${kindCounts[key].toLocaleString()} events in total` + (kinds.has(key) ? " · click again to show every kind" : "");
+    b.onclick = () => { kinds.has(key) ? kinds.delete(key) : kinds.add(key); renderKinds(); load(true); };
+    return b;
+  }));
+}
+
 const lazy = new IntersectionObserver(entries => {
   for (const entry of entries) {
     if (!entry.isIntersecting) continue;
@@ -172,6 +205,7 @@ async function load(reset) {
   const mine = generation;
   const params = new URLSearchParams({ limit: "60" });
   if (device) params.set("device", device);
+  if (kinds.size) params.set("detection", [...kinds].join(","));
   if (oldest) params.set("before", oldest);
   // Wall-clock time of the cameras, same as the times on the cards.
   if ($("from").value) params.set("from", $("from").value);
@@ -374,15 +408,15 @@ document.addEventListener("pointerdown", e => { if (!$("picker").hidden && !e.ta
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("picker").hidden) closePicker(); });
 
 function renderEmpty() {
-  const filtered = period !== "all" || device;
+  const filtered = period !== "all" || device || kinds.size;
   const box = document.createElement("div");
   box.className = "empty";
-  box.innerHTML = `<strong>${filtered ? "No events match this filter" : "No events yet"}</strong>${filtered ? "Try a wider period or another camera." : ""}`;
+  box.innerHTML = `<strong>${filtered ? "No events match this filter" : "No events yet"}</strong>${filtered ? `Try a wider period${kinds.size ? ", another kind of detection" : ""} or another camera.` : ""}`;
   if (filtered) {
     const b = document.createElement("button");
     b.className = "chip";
     b.textContent = "Show all events";
-    b.onclick = () => { device = ""; renderCameras(); setPeriod("all"); };
+    b.onclick = () => { device = ""; kinds.clear(); renderCameras(); renderKinds(); setPeriod("all"); };
     box.append(document.createElement("br"), b);
   }
   $("days").replaceChildren(box);

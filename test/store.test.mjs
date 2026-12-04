@@ -58,3 +58,16 @@ test("list filters on a date and time range, both ends inclusive", () => {
   assert.deepEqual(ids({ to: timeBound("2026-12-03T19:47", "59") }), ["T8010HB-1"]);
   assert.deepEqual(ids({ from: timeBound("2026-12-03T19:48"), before: "2026-12-03 20:15:30" }), ["T8010HB-2"]);
 });
+
+test("list filters on detection kind; an event without AI detection counts as motion", () => {
+  const store = new EventStore(tmp());
+  const event = (record, detections) => ({ ...toEvent(row("T8010HB", record)), detections });
+  store.upsert([event(1, ["person"]), event(2, []), event(3, ["pet", "person"]), event(4, ["vehicle"])]);
+  const ids = detections => store.list({ detections }).map(e => e.id.split("-")[1]).sort();
+  assert.deepEqual(ids(["person"]), ["1", "3"]);
+  assert.deepEqual(ids(["motion"]), ["2"]);
+  assert.deepEqual(ids(["motion", "vehicle"]), ["2", "4"]);
+  assert.deepEqual(ids(undefined), ["1", "2", "3", "4"]);
+  assert.deepEqual(store.countsByDetection(), { person: 2, motion: 1, pet: 1, vehicle: 1 });
+  assert.deepEqual(store.countsByDetection(["OTHER"]), {});
+});

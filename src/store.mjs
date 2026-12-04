@@ -37,6 +37,9 @@ export function timeBound(value, seconds = "00") {
   return `${m[1]} ${m[2] ?? (seconds === "59" ? "23:59" : "00:00")}:${m[3] ?? seconds}`;
 }
 
+/** What an event was detected as for filtering: its AI detections, or "motion" when it has none. */
+export const kinds = event => (event.detections?.length ? event.detections : ["motion"]);
+
 export class EventStore {
   #file;
   #events = new Map();
@@ -76,10 +79,14 @@ export class EventStore {
     return this.#events.get(id);
   }
 
-  /** `from` and `to` are inclusive and in the format of event.start (see timeBound). */
-  list({ stations, devices, before, from, to, limit = 100 } = {}) {
+  /**
+   * `from` and `to` are inclusive and in the format of event.start (see timeBound). `detections` keeps events
+   * with at least one of those kinds (see kinds()).
+   */
+  list({ stations, devices, detections, before, from, to, limit = 100 } = {}) {
     return [...this.#events.values()]
       .filter(e => (!stations || stations.includes(e.station)) && (!devices || devices.includes(e.device)) && (!before || e.start < before) && (!from || e.start >= from) && (!to || e.start <= to))
+      .filter(e => !detections || kinds(e).some(k => detections.includes(k)))
       .sort((a, b) => (a.start < b.start ? 1 : -1))
       .slice(0, limit);
   }
@@ -87,6 +94,16 @@ export class EventStore {
   countsByDevice(stations) {
     const counts = {};
     for (const e of this.#events.values()) if (!stations || stations.includes(e.station)) counts[e.device] = (counts[e.device] ?? 0) + 1;
+    return counts;
+  }
+
+  /** How many events there are of each kind, so the UI only offers kinds that occur. */
+  countsByDetection(stations) {
+    const counts = {};
+    for (const e of this.#events.values()) {
+      if (stations && !stations.includes(e.station)) continue;
+      for (const k of kinds(e)) counts[k] = (counts[k] ?? 0) + 1;
+    }
     return counts;
   }
 
