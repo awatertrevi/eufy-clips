@@ -17,6 +17,10 @@ app uses, downloads a clip when you press play, decrypts it and serves it as a n
 - Several HomeBases (also in different houses) in one service, with a per-HomeBase view
 - One small Node service, no cloud storage subscription needed
 
+![Timeline of events per day, with camera, period and detection filters](docs/screenshots/timeline.png)
+
+<sub>The screenshots show the real UI on demo data: the camera pictures are drawings, not footage.</sub>
+
 > Unofficial and not affiliated with Anker/Eufy. It relies on undocumented protocols that can change with any
 > firmware or app update. Use a dedicated Eufy guest account.
 
@@ -124,6 +128,13 @@ EUFY_CLIPS_PREFETCH_DAYS=30    # optional: also build a history of the HomeBase 
 The UI's status line shows how far back stored video goes ("video since …"; hover for the details), and
 `/api/status` has the same under `storage`.
 
+## Filters
+
+One date menu holds the quick choices, a calendar to pick a range on (with optional times) and the jump to
+"All cameras at a moment"; the control next to it narrows the list to one kind of detection.
+
+![Date menu with a range picked on the calendar and the person filter on](docs/screenshots/filters.png)
+
 ## Install
 
 Requires Node ≥ 22 and `ffmpeg`.
@@ -173,6 +184,8 @@ shows a field to enter it. The session is kept in the data directory, so restart
 "What happened at 14:32 everywhere?" Open it from the player ("All cameras at this moment") or from the date
 menu ("All cameras at a moment"). The view shows ten minutes around that moment:
 
+![All cameras at one moment: one camera large, the others as tiles, a lane per camera under one clock](docs/screenshots/all-cameras.png)
+
 - One camera large, the others as tiles beside it (below it on a phone). Click a tile, or a lane's name, to
   make that camera the large one. One clock drives everything: play, pause (Space), ±5 s (←/→), ±30 s (Shift),
   1×/2×/4×, or click and drag on the timeline. The window moves along as the clock reaches its edge.
@@ -189,6 +202,14 @@ menu ("All cameras at a moment"). The view shows ten minutes around that moment:
 
 The cameras' RTSP streams jump in time within a segment now and then ("timestamp discontinuity"), so seeking
 inside a segment by timestamp lands nowhere; stills are picked by keyframe position instead.
+
+On a phone the timeline is a single column, and the moment view puts the clock and lanes between the large
+camera and the tiles:
+
+<p>
+  <img src="docs/screenshots/phone-timeline.png" width="260" alt="Timeline on a phone">
+  <img src="docs/screenshots/phone-all-cameras.png" width="260" alt="All cameras at one moment on a phone">
+</p>
 
 ## Home Assistant
 
