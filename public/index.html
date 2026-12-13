@@ -14,6 +14,7 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 16px; padding: 4px 12px; cursor: pointer; font: inherit; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip.live::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: #e5484d; }
   [hidden] { display: none !important; }
   #filters { margin-top: 10px; gap: 10px; }
   /* Period: one dropdown button; detection: one segmented control. Both quieter than the camera pills. */
@@ -249,6 +250,20 @@ $("auth").onsubmit = async e => {
   setTimeout(status, 3000);
 };
 
+// Embedded in a page that can show live video (a Home Assistant dashboard, say), that page says for which
+// cameras: it answers "eufy-clips:hello" with { type: "eufy-clips:host", live: { <serial>: <title> } }. The
+// selected camera then gets a Live button, which asks the host to open it with "eufy-clips:live".
+let live = {};
+if (window.parent !== window) {
+  addEventListener("message", e => {
+    if (e.source !== window.parent || e.data?.type !== "eufy-clips:host") return;
+    live = e.data.live || {};
+    renderCameras();
+  });
+  // The host's script may load after this page does, so ask a few times.
+  for (const delay of [0, 1000, 4000]) setTimeout(() => Object.keys(live).length || window.parent.postMessage({ type: "eufy-clips:hello" }, "*"), delay);
+}
+
 function renderCameras() {
   const box = $("cameras");
   box.replaceChildren(...[{ serial: "", name: "All cameras" }, ...cameras].map(c => {
@@ -258,6 +273,16 @@ function renderCameras() {
     b.onclick = () => { device = c.serial; renderCameras(); load(true); };
     return b;
   }));
+  const selected = cameras.find(c => c.serial === device);
+  const offered = (selected?.members ?? (selected ? [selected.serial] : [])).filter(serial => serial in live);
+  for (const serial of offered) {
+    const b = document.createElement("button");
+    b.className = "chip live";
+    // An entry that merges two cameras gets a button for each, under the name the host knows it by.
+    b.textContent = offered.length > 1 ? `Live · ${live[serial]}` : "Live";
+    b.onclick = () => window.parent.postMessage({ type: "eufy-clips:live", serial }, "*");
+    box.append(b);
+  }
 }
 
 /** A segmented control with the kinds that occur, in a fixed order; hidden when there is nothing to choose. */

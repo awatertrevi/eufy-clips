@@ -51,6 +51,10 @@ camera continuously into clock-aligned 30-second MPEG-TS segments, and cuts a cl
 one is asked for. The container matters: a recorder killed mid-segment leaves a readable TS file, while an
 MP4 without its closing index cannot be opened at all and fails every cut that touches it. The event index and thumbnails still come from the camera.
 
+The recorder writes each packet to the segment as it arrives (`flush_packets=1`) instead of in ffmpeg's 256 KB
+blocks. The camera serves a single RTSP client, and that client is the recorder, so a live view has to read
+along with the newest segment; at a quiet camera's bitrate a block is ten seconds of video, a packet is a frame.
+
 The archive has holes: a camera drops off the wifi, the Pi loses its network for a night, a recorder is
 restarted. Those holes are found before the cut rather than during it, because a concat across one fails
 outright, and an empty segment (ffmpeg opens the next file before it has anything to write, so a kill at that
@@ -233,6 +237,23 @@ views:
 - If you open Home Assistant over https (e.g. Nabu Casa), the iframe must be https too. A Cloudflare Tunnel is an
   easy way: `cloudflared tunnel create clips`, ingress `https://clips.example.com` → `http://localhost:8787`.
   Anyone with the URL *and* token can watch your clips, so keep the token secret (or add Cloudflare Access).
+
+### A Live button, if the dashboard can show live video
+
+Eufy Clips shows recordings; it has no live view of its own. Embedded in a page that does have one, it offers a
+**Live** button for the selected camera and leaves showing it to that page. The two talk over `postMessage`:
+
+| Message | Direction | Meaning |
+| --- | --- | --- |
+| `{ type: "eufy-clips:hello" }` | Clips → host | sent on load (and twice more, for a host script that loads later) |
+| `{ type: "eufy-clips:host", live: { "<serial>": "<title>" } }` | host → Clips | the cameras the host can show live |
+| `{ type: "eufy-clips:live", serial }` | Clips → host | the Live button of that camera was pressed |
+
+A host that does not answer gets no button. An entry that merges two cameras under one name gets a button for
+each camera the host names, labelled with the host's title.
+
+A live view for wired cameras can read along with the archive: the recorder owns the camera's only RTSP
+connection, and the newest segment is at most a packet behind (see [Wired cameras](#wired-cameras-t8410)).
 
 ### Health sensors
 
