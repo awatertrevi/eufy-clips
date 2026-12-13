@@ -178,7 +178,7 @@
 </main>
 <dialog id="player">
   <video controls autoplay playsinline></video>
-  <p><span id="playing"></span><button id="allCams" hidden>All cameras at this moment</button><a id="download" hidden>Download</a><button id="close">Close</button></p>
+  <p><span id="playing"></span><button id="goLive" hidden>Live</button><button id="allCams" hidden>All cameras at this moment</button><a id="download" hidden>Download</a><button id="close">Close</button></p>
 </dialog>
 <dialog id="moment" aria-label="All cameras at one moment">
   <div class="m-head"><strong id="mTitle">All cameras</strong><span class="hint">Space play/pause · ←/→ 5 s · Shift 30 s · click a tile to enlarge</span><button id="mClose">Close</button></div>
@@ -252,13 +252,29 @@ $("auth").onsubmit = async e => {
 
 // Embedded in a page that can show live video (a Home Assistant dashboard, say), that page says for which
 // cameras: it answers "eufy-clips:hello" with { type: "eufy-clips:host", live: { <serial>: <title> } }. The
-// selected camera then gets a Live button, which asks the host to open it with "eufy-clips:live".
-let live = {};
+// selected camera then gets a Live button, which asks the host to open it with "eufy-clips:live". The other
+// way round the host can name a camera to start with ("show" in its answer, or "eufy-clips:show" later), so
+// that a link from its live view lands on that camera's recordings.
+let live = {}, wanted = "";
+/** Select the camera entry a serial belongs to; kept for later if the camera list has not arrived yet. */
+function show(serial) {
+  wanted = serial || wanted;
+  const entry = cameras.find(c => (c.members ?? [c.serial]).includes(wanted));
+  if (!entry) return;
+  wanted = "";
+  if (device === entry.serial) return;
+  device = entry.serial;
+  renderCameras();
+  load(true);
+}
 if (window.parent !== window) {
   addEventListener("message", e => {
-    if (e.source !== window.parent || e.data?.type !== "eufy-clips:host") return;
-    live = e.data.live || {};
-    renderCameras();
+    if (e.source !== window.parent) return;
+    if (e.data?.type === "eufy-clips:host") {
+      live = e.data.live || {};
+      renderCameras();
+      show(e.data.show);
+    } else if (e.data?.type === "eufy-clips:show") show(e.data.serial);
   });
   // The host's script may load after this page does, so ask a few times.
   for (const delay of [0, 1000, 4000]) setTimeout(() => Object.keys(live).length || window.parent.postMessage({ type: "eufy-clips:hello" }, "*"), delay);
@@ -369,6 +385,9 @@ function play(e, n) {
   const video = $("player").querySelector("video");
   $("download").hidden = true;
   $("allCams").hidden = true;
+  // From a recording to the camera as it is now, if the host can show it.
+  $("goLive").hidden = !(e.device in live);
+  $("goLive").onclick = () => { $("player").close(); window.parent.postMessage({ type: "eufy-clips:live", serial: e.device }, "*"); };
   if (e.playable === false) {
     $("playing").textContent = `${n[e.device] ?? e.device} · ${e.start} · no clip: this event is older than the local recording`;
     video.removeAttribute("src");
@@ -569,7 +588,7 @@ renderPeriods();
   try { await status(); } catch (error) { $("status").textContent = `Cannot reach Eufy Clips (${error.message})`; return; }
   cameras = await api("api/cameras").catch(() => []);
   renderCameras();
-  await load(true);
+  if (wanted) show(); else await load(true);
   setInterval(status, 15000);
 })();
 

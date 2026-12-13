@@ -248,9 +248,12 @@ Eufy Clips shows recordings; it has no live view of its own. Embedded in a page 
 | `{ type: "eufy-clips:hello" }` | Clips → host | sent on load (and twice more, for a host script that loads later) |
 | `{ type: "eufy-clips:host", live: { "<serial>": "<title>" } }` | host → Clips | the cameras the host can show live |
 | `{ type: "eufy-clips:live", serial }` | Clips → host | the Live button of that camera was pressed |
+| `{ type: "eufy-clips:show", serial }` | host → Clips | select that camera's recordings (also as `show: "<serial>"` in the `eufy-clips:host` answer, for a page that is still loading) |
 
 A host that does not answer gets no button. An entry that merges two cameras under one name gets a button for
-each camera the host names, labelled with the host's title.
+each camera the host names, labelled with the host's title. The player of a recording offers **Live** too, so
+"what happened" is one click from "what is happening". The other direction is `show`: a host that links from its
+live view to this page names the camera, and the page opens on that camera's recordings.
 
 A live view for wired cameras can read along with the archive: the recorder owns the camera's only RTSP
 connection, and the newest segment is at most a packet behind (see [Wired cameras](#wired-cameras-t8410)).
