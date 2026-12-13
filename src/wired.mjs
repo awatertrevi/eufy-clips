@@ -162,6 +162,10 @@ export class WiredCameras {
         "-c:a", "aac", "-ar", "16000", "-ac", "1",
         "-f", "segment", "-segment_time", String(SEGMENT_SECONDS), "-segment_atclocktime", "1",
         "-reset_timestamps", "1", "-strftime", "1", "-segment_format", "mpegts",
+        // Write every packet straight to the file. ffmpeg otherwise hands the archive over in 256 KB
+        // blocks, which at a quiet camera's bitrate is ten seconds of video at a time: too coarse for
+        // anything that follows the newest segment to show what the camera sees now.
+        "-segment_format_options", "flush_packets=1",
         path.join(dir, "%Y%m%d-%H%M%S.ts"),
       ];
       const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
