@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DiskRetention, oldestFirst } from "../src/retention.mjs";
+import { DiskRetention, diskLevel, oldestFirst } from "../src/retention.mjs";
 import { ClipCache } from "../src/clips.mjs";
 
 const MB = 1024 * 1024;
@@ -92,4 +92,25 @@ test("a cache limit of 0 leaves only the disk as the bound", () => {
   cache.evict();
   assert.equal(cache.items().length, 1);
   assert.ok(cache.budget() > 2 * MB);
+});
+
+test("diskLevel grades a disk by how much of the space above the reserve is taken", () => {
+  const GB = 1024 * MB;
+  const disk = freeGb => ({ freeBytes: freeGb * GB, totalBytes: 916 * GB, minFreeBytes: 10 * GB });
+  assert.deepEqual(diskLevel(disk(808)), { usedPct: 12, level: "ok" });
+  assert.deepEqual(diskLevel(disk(150)), { usedPct: 85, level: "warn" });
+  assert.deepEqual(diskLevel(disk(40)), { usedPct: 97, level: "warn" });
+  // At the reserve the oldest footage is making room for the newest: that is what full means here.
+  assert.deepEqual(diskLevel(disk(10)), { usedPct: 100, level: "full" });
+  // Something else filled the disk past the reserve: still 100 %, never more.
+  assert.deepEqual(diskLevel(disk(2)), { usedPct: 100, level: "full" });
+  assert.deepEqual(diskLevel({ freeBytes: GB, totalBytes: 8 * GB, minFreeBytes: 8 * GB }), { usedPct: 100, level: "full" });
+});
+
+test("status reports the level of the disk each source is on", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "retention-"));
+  const retention = new DiskRetention([{ name: "clips", dir, items: () => [] }], { minFreeMb: 1 }, log);
+  const { disk } = retention.status().clips;
+  assert.deepEqual({ usedPct: disk.usedPct, level: disk.level }, diskLevel(disk));
+  assert.ok(disk.usedPct >= 0 && disk.usedPct <= 100);
 });

@@ -23,6 +23,20 @@ export function oldestFirst(items, bytes) {
   return out;
 }
 
+// A disk counts as full once its footage reaches the reserve: from there the oldest makes room for the newest.
+const WARN_PCT = 85;
+const FULL_PCT = 98;
+
+/**
+ * How full a disk is for the UI's meter: the share taken of the space above the reserve retention keeps
+ * free (0–100), and whether that is ok, warn (nearly there) or full (old footage is being replaced).
+ */
+export function diskLevel({ freeBytes, totalBytes, minFreeBytes }) {
+  const usable = totalBytes - minFreeBytes;
+  const usedPct = usable > 0 ? Math.min(100, Math.max(0, Math.round((totalBytes - freeBytes) / usable * 100))) : 100;
+  return { usedPct, level: usedPct >= FULL_PCT ? "full" : usedPct >= WARN_PCT ? "warn" : "ok" };
+}
+
 export class DiskRetention {
   #sources;
   #minFreeBytes;
@@ -92,6 +106,7 @@ export class DiskRetention {
       try {
         const st = fs.statfsSync(s.dir);
         disk = { freeBytes: st.bavail * st.bsize, totalBytes: st.blocks * st.bsize, minFreeBytes: this.#minFreeBytes };
+        Object.assign(disk, diskLevel(disk));
       } catch {}
       return [s.name, { ...(this.#summary[s.name] ?? summarize([])), disk }];
     }));

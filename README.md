@@ -132,6 +132,11 @@ EUFY_CLIPS_PREFETCH_DAYS=30    # optional: also build a history of the HomeBase 
 The UI's status line shows how far back stored video goes ("video since …"; hover for the details), and
 `/api/status` has the same under `storage`.
 
+The meter at the top right shows how full the disk is: the share taken of the space above the reserve
+(`EUFY_CLIPS_MIN_FREE_MB`). It is green while there is room, orange from 85 % and red from 98 %, which is when
+the oldest footage starts making room for new recordings. With clips and recordings on different disks it
+shows the fullest one; hover for the free space in GB.
+
 ## Filters
 
 One date menu holds the quick choices, a calendar to pick a range on (with optional times) and the jump to
@@ -280,7 +285,7 @@ All endpoints except `/healthz` need `?token=` (or the cookie set from it).
 | Path | |
 | --- | --- |
 | `GET /` | UI |
-| `GET /api/status` | session state (`connected`, `needs-2fa`, …), last sync, event counts per camera and per detection kind, per store (`clips`, `recordings`) the files, bytes, oldest recording and free disk space; per wired camera the archive and its `coverage` of the last 24 h |
+| `GET /api/status` | session state (`connected`, `needs-2fa`, …), last sync, event counts per camera and per detection kind, per store (`clips`, `recordings`) the files, bytes, oldest recording and the disk (free and total space, `usedPct`, `level` `ok`/`warn`/`full`); per wired camera the archive and its `coverage` of the last 24 h |
 | `POST /api/2fa` `{code}` / `POST /api/captcha` `{answer}` | finish an Eufy login |
 | `GET /api/cameras?station=` | cameras on the configured HomeBases |
 | `GET /api/events?station=&device=&detection=&from=&to=&before=&limit=` | newest-first event list; `detection=person,vehicle` keeps events with any of those (`motion` = no AI detection); `from`/`to` are inclusive, in the cameras' local time (`2026-12-03T19:30`, or a bare date for the whole day) |
