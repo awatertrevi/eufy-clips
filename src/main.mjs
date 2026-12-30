@@ -66,7 +66,7 @@ sync.onSynced = () => prefetch.kick();
 // When the disk runs below EUFY_CLIPS_MIN_FREE_MB, the oldest clips and recordings go first.
 const retention = new DiskRetention([
   { name: "clips", dir: cache.dir, items: () => cache.items() },
-  { name: "recordings", dir: wired.dir, items: () => wired.items() },
+  { name: "recordings", dir: wired.dir, items: bytes => wired.items(bytes), summary: () => wired.summary(), remove: file => wired.remove(file) },
 ], config, log);
 retention.start();
 startHttp({ client, store, cache, sync, wired, retention, config, log });
