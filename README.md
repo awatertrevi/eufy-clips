@@ -76,6 +76,12 @@ commands; every later command then waits in eufy-security-client's send queue un
 the camera keeps answering 404 all night. An aged-out command (return code -134) is taken as the sign: the session
 is closed, which empties the queue, and the next request connects afresh (at most once every two minutes per station).
 
+A month of archive is close to a hundred thousand files per camera. Listing such a directory takes a Raspberry Pi
+a quarter of a second and looking at every file in it a second, and Node does nothing else meanwhile: a clip that is
+ready in the cache waits too, and P2P heartbeats are missed. `src/segments.mjs` therefore lists the archive once
+and keeps an index in memory, which a file watcher (or, without one, the directory's modification time) keeps
+up to date. Ask that index, never the directory.
+
 Budget roughly 11 GB per camera per day (1080p15 H.264 plus 16 kHz mono AAC); `EUFY_CLIPS_WIRED_DAYS` and
 `EUFY_CLIPS_WIRED_MAX_GB` bound it, and `EUFY_CLIPS_WIRED_DIR` should point at a disk that can take it.
 Set `EUFY_CLIPS_WIRED_DAYS=0` to leave wired cameras as an index with thumbnails only.

@@ -46,7 +46,9 @@ export class DiskRetention {
   #summary = {};
 
   /**
-   * Sources are { name, dir, items() } where items() lists what may be deleted, as for oldestFirst.
+   * Sources are { name, dir, items(bytes) } where items() lists what may be deleted, as for oldestFirst; it may
+   * leave out what is not needed to free `bytes`. A source too large to list on every run also has summary(),
+   * which gives { files, bytes, oldest } without listing, and one that keeps its own index has remove(file).
    * `free(dir)` (bytes available) is only replaced in tests.
    */
   constructor(sources, config, log, { free = freeBytes } = {}) {
@@ -69,14 +71,16 @@ export class DiskRetention {
   /** Free space on every disk that is below the minimum by deleting the oldest items stored on it. */
   run() {
     for (const group of this.#disks()) {
-      const items = group.sources.flatMap(s => s.items().map(item => ({ ...item, source: s.name })));
       const free = this.#free(group.dir);
-      const victims = free === null || free >= this.#minFreeBytes ? [] : oldestFirst(items, this.#minFreeBytes - free);
+      const short = free === null ? 0 : Math.max(0, this.#minFreeBytes - free);
+      const items = group.sources.flatMap(s => (s.summary && !short ? [] : s.items(short || undefined)).map(item => ({ ...item, source: s })));
+      const victims = oldestFirst(items, short);
       let freed = 0;
       const removed = new Set();
       for (const item of victims) {
         try {
-          fs.rmSync(item.file, { force: true });
+          if (item.source.remove) item.source.remove(item.file);
+          else fs.rmSync(item.file, { force: true });
           freed += item.size;
           removed.add(item);
         } catch (error) {
@@ -84,9 +88,9 @@ export class DiskRetention {
         }
       }
       for (const source of group.sources) {
-        this.#summary[source.name] = summarize(items.filter(i => i.source === source.name && !removed.has(i)));
+        this.#summary[source.name] = source.summary ? describe(source.summary()) : summarize(items.filter(i => i.source === source && !removed.has(i)));
       }
-      if (free === null || free >= this.#minFreeBytes) continue;
+      if (!short) continue;
       if (victims.length) {
         const until = new Date(victims.at(-1).at).toISOString();
         this.#log.info(`retention: disk below ${mb(this.#minFreeBytes)} free, removed ${victims.length} oldest files (${mb(freed)}, up to ${until})`);
@@ -131,12 +135,10 @@ export class DiskRetention {
 
 function summarize(items) {
   const oldest = items.reduce((min, i) => Math.min(min, i.at), Infinity);
-  return {
-    files: items.length,
-    bytes: items.reduce((sum, i) => sum + i.size, 0),
-    oldest: Number.isFinite(oldest) ? new Date(oldest).toISOString() : null,
-  };
+  return describe({ files: items.length, bytes: items.reduce((sum, i) => sum + i.size, 0), oldest: Number.isFinite(oldest) ? oldest : null });
 }
+
+const describe = ({ files, bytes, oldest }) => ({ files, bytes, oldest: oldest === null ? null : new Date(oldest).toISOString() });
 
 function freeBytes(dir) {
   try {

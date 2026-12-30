@@ -114,3 +114,24 @@ test("status reports the level of the disk each source is on", () => {
   assert.deepEqual({ usedPct: disk.usedPct, level: disk.level }, diskLevel(disk));
   assert.ok(disk.usedPct >= 0 && disk.usedPct <= 100);
 });
+
+test("a source with a summary is only listed when the disk is short, and deletes through its own index", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "retention-"));
+  const asked = [], removed = [];
+  const source = {
+    name: "recordings", dir,
+    items: bytes => { asked.push(bytes); return [{ file: "a.ts", size: 5 * MB, at: 1, fresh: false }]; },
+    summary: () => ({ files: 9 - removed.length, bytes: 9 * MB, oldest: 1000 }),
+    remove: file => removed.push(file),
+  };
+  let free = 20 * MB;
+  const retention = new DiskRetention([source], { minFreeMb: 10 }, log, { free: () => free });
+  retention.run();
+  assert.deepEqual(asked, []);
+  assert.equal(retention.status().recordings.oldest, new Date(1000).toISOString());
+  free = 7 * MB;
+  retention.run();
+  assert.deepEqual(asked, [3 * MB]);
+  assert.deepEqual(removed, ["a.ts"]);
+  assert.equal(retention.status().recordings.files, 8);
+});
