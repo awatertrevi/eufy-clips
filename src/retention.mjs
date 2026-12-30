@@ -88,7 +88,8 @@ export class DiskRetention {
         }
       }
       for (const source of group.sources) {
-        this.#summary[source.name] = source.summary ? describe(source.summary()) : summarize(items.filter(i => i.source === source && !removed.has(i)));
+        if (source.summary) continue;
+        this.#summary[source.name] = summarize(items.filter(i => i.source === source && !removed.has(i)));
       }
       if (!short) continue;
       if (victims.length) {
@@ -102,7 +103,7 @@ export class DiskRetention {
 
   /**
    * Per source how much is stored and from when (as of the last run, since counting a large archive
-   * means a stat per file), plus the disk it is on right now.
+   * means a stat per file) or from the source's own summary, plus the disk it is on right now.
    */
   status() {
     return Object.fromEntries(this.#sources.map(s => {
@@ -112,7 +113,8 @@ export class DiskRetention {
         disk = { freeBytes: st.bavail * st.bsize, totalBytes: st.blocks * st.bsize, minFreeBytes: this.#minFreeBytes };
         Object.assign(disk, diskLevel(disk));
       } catch {}
-      return [s.name, { ...(this.#summary[s.name] ?? summarize([])), disk }];
+      const summary = s.summary ? describe(s.summary()) : this.#summary[s.name] ?? summarize([]);
+      return [s.name, { ...summary, disk }];
     }));
   }
 
